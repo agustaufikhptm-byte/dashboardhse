@@ -685,7 +685,7 @@ def render_login() -> None:
                     full_name = st.text_input("Nama Lengkap", placeholder="Contoh: Hendra Saputra")
                     role = st.selectbox(
                         "Jabatan / Unit",
-                        [placeholder="None", "Inspektor K3", "PIC HSE", "PIC MTC", "PIC Produksi", "PIC Laboratorium", "PIC Logistik", "PIC HOSS"],
+                        ["placeholder=None", "Inspektor K3", "PIC HSE", "PIC MTC", "PIC Produksi", "PIC Laboratorium", "PIC Logistik", "PIC HOSS"],
                     )
                     new_user = st.text_input("Username Baru")
                     new_pass = st.text_input("Password Baru", type="password")
