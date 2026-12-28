@@ -629,6 +629,14 @@ def inject_styles() -> None:
       button[data-testid="stBaseButton-primaryFormSubmit"] p {
           color: #FFFFFF !important;
       }
+      input[aria-label="Username"],
+        input[placeholder="Masukkan username"] {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2331333F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E") !important;
+            background-repeat: no-repeat !important;
+            background-position: right 12px center !important;
+            background-size: 18px 18px !important;
+            padding-right: 40px !important;
+        }
         </style>
         """,
         unsafe_allow_html=True,
@@ -699,14 +707,6 @@ def render_login() -> None:
                                 save_json(PERSONNEL_FILE, st.session_state.personnel)
                             st.session_state.current_user = acc
                             st.rerun()
-                            st.markdown(
-                """
-                <div style="text-align:center;font-size:12px;color:#6B7C74;margin-top:12px;">
-                    Copyright &copy; 2026 Dashboard HSE Real Time | All Rights Reserved.
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
 
 # ---------------------------------------------------------------------------
 # Halaman Home
