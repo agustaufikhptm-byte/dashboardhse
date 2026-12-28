@@ -671,8 +671,7 @@ def render_login() -> None:
                             st.error("Username atau password tidak sesuai.")
             st.markdown(
                 """
-                <div style="text-align:center;font-size:14px;color:#6B7C74;margin-top:12px;">
-                    Copyright &copy; 2026 Dashboard HSE Real Time | All Rights Reserved.
+                <div style="text-align:center;font-size:12px;color:#6B7C74;margin-top:8px;margin-bottom:12px;padding-top:8px;border-top:1px solid #E6ECE9;">
                 </div>
                 """,
                 unsafe_allow_html=True,
