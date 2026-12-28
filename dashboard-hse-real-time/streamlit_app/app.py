@@ -590,9 +590,9 @@ def inject_styles() -> None:
     st.markdown(
         """
         <style>
-        .stApp { background-color: #2563EB; }
-        section[data-testid="stSidebar"] { background-color: #FFFFFF; }
-        section[data-testid="stSidebar"] * { color: #FFFFFF; }
+        .stApp { background-color: #FFFFFF; }
+        section[data-testid="stSidebar"] { background-color: #0E1C17; }
+        section[data-testid="stSidebar"] * { color: #F1F5F3; }
         section[data-testid="stSidebar"] .stRadio label {
             padding: 6px 8px;
             border-radius: 6px;
