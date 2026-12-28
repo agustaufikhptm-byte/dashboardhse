@@ -670,8 +670,6 @@ def render_login() -> None:
                         else:
                             st.error("Username atau password tidak sesuai.")
 
-                st.caption("Copyright © 2026 Dashboard HSE Real Time | All Rights Reserved.")
-
             with tab_reg:
                 with st.form("register_form"):
                     full_name = st.text_input("Nama Lengkap", placeholder="Contoh: Hendra Saputra")
@@ -702,7 +700,14 @@ def render_login() -> None:
                                 save_json(PERSONNEL_FILE, st.session_state.personnel)
                             st.session_state.current_user = acc
                             st.rerun()
-                            st.caption("Copyright © 2026 Dashboard HSE Real Time | All Rights Reserved.")
+                            st.markdown(
+                """
+                <div style="text-align:center;font-size:12px;color:#6B7C74;margin-top:12px;">
+                    Copyright &copy; 2026 Dashboard HSE Real Time | All Rights Reserved.
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
 
 # ---------------------------------------------------------------------------
