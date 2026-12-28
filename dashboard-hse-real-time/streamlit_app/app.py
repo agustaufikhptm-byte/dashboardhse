@@ -590,9 +590,9 @@ def inject_styles() -> None:
     st.markdown(
         """
         <style>
-        .stApp { background-color: #F6F8F7; }
-        section[data-testid="stSidebar"] { background-color: #0E1C17; }
-        section[data-testid="stSidebar"] * { color: #F1F5F3; }
+        .stApp { background-color: #2563EB; }
+        section[data-testid="stSidebar"] { background-color: #2563EB; }
+        section[data-testid="stSidebar"] * { color: #2563EB; }
         section[data-testid="stSidebar"] .stRadio label {
             padding: 6px 8px;
             border-radius: 6px;
@@ -644,7 +644,7 @@ def render_login() -> None:
                         else:
                             st.error("Username atau password tidak sesuai.")
 
-                st.caption("Akun contoh: `admin` / `hse2026` · `inspector` / `k3wtp` · `intake` / `k3intake`")
+                st.caption("Copyright © 2026 Dashboard HSE Real Time | All Rights Reserved.")
 
             with tab_reg:
                 with st.form("register_form"):
