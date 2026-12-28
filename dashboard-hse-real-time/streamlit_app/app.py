@@ -630,7 +630,10 @@ def inject_styles() -> None:
           color: #FFFFFF !important;
       }
       input[aria-label="Username"],
-        input[placeholder="Masukkan username"] {
+        input[placeholder="Masukkan username"],
+        input[aria-label="Nama Lengkap"],
+        input[placeholder="Contoh: Hendra Saputra"],
+        input[aria-label="Username Baru"] {
             background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2331333F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E") !important;
             background-repeat: no-repeat !important;
             background-position: right 12px center !important;
