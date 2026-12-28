@@ -591,8 +591,8 @@ def inject_styles() -> None:
         """
         <style>
         .stApp { background-color: #2563EB; }
-        section[data-testid="stSidebar"] { background-color: #2563EB; }
-        section[data-testid="stSidebar"] * { color: #2563EB; }
+        section[data-testid="stSidebar"] { background-color: #FFFFFF; }
+        section[data-testid="stSidebar"] * { color: #FFFFFF; }
         section[data-testid="stSidebar"] .stRadio label {
             padding: 6px 8px;
             border-radius: 6px;
