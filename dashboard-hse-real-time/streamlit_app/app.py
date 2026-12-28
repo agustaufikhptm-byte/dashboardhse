@@ -669,15 +669,6 @@ def render_login() -> None:
                             st.rerun()
                         else:
                             st.error("Username atau password tidak sesuai.")
-            st.markdown(
-                """
-               <div style="text-align:center;font-size:12px;color:#6B7C74;margin-top:4px;">
-                    Copyright &copy; 2026 Dashboard HSE Real Time | All Rights Reserved.
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
             with tab_reg:
                 with st.form("register_form"):
                     full_name = st.text_input("Nama Lengkap", placeholder="Contoh: Hendra Saputra")
@@ -1051,6 +1042,21 @@ def render_glossary() -> None:
 # ---------------------------------------------------------------------------
 # Main App & Sidebar Navigasi Kiri
 # ---------------------------------------------------------------------------
+def render_footer() -> None:
+    st.markdown(
+        """
+        <div style="text-align:center;font-size:12px;color:#6B7C74;margin-top:8px;margin-bottom:12px;padding-top:8px;border-top:1px solid #E6ECE9;">
+            Copyright &copy; 2026 Dashboard HSE Real Time | All Rights Reserved.
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Main App & Sidebar Navigasi Kiri
+# ---------------------------------------------------------------------------
+
 def main() -> None:
     inject_styles()
     init_state()
