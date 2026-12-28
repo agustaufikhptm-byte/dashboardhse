@@ -699,6 +699,14 @@ def render_login() -> None:
                                 save_json(PERSONNEL_FILE, st.session_state.personnel)
                             st.session_state.current_user = acc
                             st.rerun()
+                            st.markdown(
+                """
+                <div style="text-align:center;font-size:12px;color:#6B7C74;margin-top:12px;">
+                    Copyright &copy; 2026 Dashboard HSE Real Time | All Rights Reserved.
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
 # ---------------------------------------------------------------------------
 # Halaman Home
@@ -1042,22 +1050,6 @@ def render_glossary() -> None:
 # ---------------------------------------------------------------------------
 # Main App & Sidebar Navigasi Kiri
 # ---------------------------------------------------------------------------
-
-def render_footer() -> None:
-    st.markdown(
-        """
-        <div style="text-align:center;font-size:12px;color:#6B7C74;margin-top:8px;margin-bottom:12px;padding-top:8px;border-top:1px solid #E6ECE9;">
-            Copyright &copy; 2026 Dashboard HSE Real Time | All Rights Reserved.
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-# ---------------------------------------------------------------------------
-# Main App & Sidebar Navigasi Kiri
-# ---------------------------------------------------------------------------
-
 def main() -> None:
     inject_styles()
     init_state()
