@@ -603,6 +603,32 @@ def inject_styles() -> None:
             border-radius: 10px;
             padding: 14px 16px;
         }
+        button[kind="primary"],
+      button[kind="primaryFormSubmit"],
+      button[data-testid="stBaseButton-primary"],
+      button[data-testid="stBaseButton-primaryFormSubmit"],
+      button[data-testid="baseButton-primary"],
+      button[data-testid="baseButton-primaryFormSubmit"] {
+          background-color: #2563EB !important;   /* <-- WARNA TOMBOL: BIRU */
+          border-color: #2563EB !important;
+          color: #FFFFFF !important;              /* <-- WARNA TULISAN: PUTIH */
+      }
+      button[kind="primary"]:hover,
+      button[kind="primaryFormSubmit"]:hover,
+      button[data-testid="stBaseButton-primary"]:hover,
+      button[data-testid="stBaseButton-primaryFormSubmit"]:hover,
+      button[data-testid="baseButton-primary"]:hover,
+      button[data-testid="baseButton-primaryFormSubmit"]:hover {
+          background-color: #1D4ED8 !important;   /* <-- BIRU TUA SAAT DISOROT */
+          border-color: #1D4ED8 !important;
+          color: #FFFFFF !important;
+      }
+      button[kind="primary"] p,
+      button[kind="primaryFormSubmit"] p,
+      button[data-testid="stBaseButton-primary"] p,
+      button[data-testid="stBaseButton-primaryFormSubmit"] p {
+          color: #FFFFFF !important;
+      }
         </style>
         """,
         unsafe_allow_html=True,
