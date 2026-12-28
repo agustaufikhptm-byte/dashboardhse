@@ -702,6 +702,7 @@ def render_login() -> None:
                                 save_json(PERSONNEL_FILE, st.session_state.personnel)
                             st.session_state.current_user = acc
                             st.rerun()
+                            st.caption("Copyright © 2026 Dashboard HSE Real Time | All Rights Reserved.")
 
 
 # ---------------------------------------------------------------------------
