@@ -1,0 +1,6 @@
+{
+  "name": "Dashboard HSE Real Time",
+  "description": "Sistem pemantauan, pelaporan temuan K3, unggah foto before/after, dan ekspor laporan Excel untuk operasional WTP dan Intake.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
