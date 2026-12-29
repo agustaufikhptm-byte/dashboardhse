@@ -4,7 +4,7 @@ const STORAGE_KEYS = {
   REPORTS: 'hse_realtime_reports_v1',
   SESSION: 'hse_realtime_session_v1',
   ACCOUNTS: 'hse_realtime_accounts_v1',
-  PERSONNEL: 'hse_realtime_personnel_v1',
+  PERSONNEL: 'hse_realtime_personnel_v2',
 } as const;
 
 const SYNC_CHANNEL_NAME = 'hse_realtime_sync_channel';

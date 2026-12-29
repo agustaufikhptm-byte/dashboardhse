@@ -82,9 +82,9 @@ export default function App() {
     setCurrentUser(account);
     saveSession(account);
     setActiveMenu('home');
-    // Ensure logged-in name is available in personnel dropdown
+    // Ensure logged-in name is available in personnel dropdown without changing default order
     if (!personnel.includes(account.fullName)) {
-      const next = [account.fullName, ...personnel];
+      const next = [...personnel, account.fullName];
       setPersonnel(next);
       savePersonnel(next);
     }
@@ -95,7 +95,7 @@ export default function App() {
     setAccounts(nextAccounts);
     saveAccounts(nextAccounts);
     if (!personnel.includes(newAccount.fullName)) {
-      const nextPersonnel = [newAccount.fullName, ...personnel];
+      const nextPersonnel = [...personnel, newAccount.fullName];
       setPersonnel(nextPersonnel);
       savePersonnel(nextPersonnel);
     }
@@ -187,7 +187,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen w-full flex bg-[#F6F8F7] text-[#14231D]">
+    <div className="min-h-screen w-full flex bg-[#F1F5F9] text-slate-900">
       {/* Left Sidebar Navigation */}
       <Sidebar
         activeMenu={activeMenu}
@@ -202,46 +202,46 @@ export default function App() {
       {/* Right Main Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Compact Top Header Bar */}
-        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-sm border-b border-[#DFE5E1] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Buka menu navigasi"
-              className="lg:hidden p-2 -ml-2 rounded-lg text-[#2A3B33] hover:bg-[#F2F5F3] cursor-pointer"
+              className="lg:hidden p-2 -ml-2 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
             >
               <Menu size={20} />
             </button>
 
             <div className="flex items-center gap-2.5 lg:hidden min-w-0">
               <K3Logo size={30} className="shrink-0" />
-              <span className="text-sm font-semibold tracking-tight truncate">
+              <span className="text-sm font-bold tracking-tight truncate">
                 Dashboard HSE Real Time
               </span>
             </div>
 
             <div className="hidden lg:flex items-center gap-2.5 text-sm min-w-0">
               <K3Logo size={28} className="shrink-0" />
-              <span className="font-semibold text-[#14231D] whitespace-nowrap">
+              <span className="font-bold text-slate-900 whitespace-nowrap">
                 Dashboard HSE Real Time
               </span>
-              <span className="text-[#B8C4BE]" aria-hidden="true">
+              <span className="text-slate-300" aria-hidden="true">
                 /
               </span>
-              <span className="text-[#55665E] font-medium truncate">
+              <span className="text-slate-600 font-medium truncate">
                 {MENU_TITLES[activeMenu]}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-4 text-xs text-[#55665E] shrink-0">
+          <div className="flex items-center gap-4 text-xs text-slate-500 shrink-0">
             <span className="hidden sm:inline font-mono tabular-nums whitespace-nowrap">
               Sinkron {lastUpdated}
             </span>
-            <span className="hidden md:inline text-[#DFE5E1]" aria-hidden="true">
+            <span className="hidden md:inline text-slate-200" aria-hidden="true">
               |
             </span>
-            <span className="hidden md:inline font-medium text-[#14231D] whitespace-nowrap">
+            <span className="hidden md:inline font-semibold text-slate-800 whitespace-nowrap">
               {currentUser.fullName}
             </span>
           </div>
@@ -279,6 +279,10 @@ export default function App() {
 
           {activeMenu === 'istilah' && <GlossaryView />}
         </main>
+
+        <footer className="w-full max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 pb-6 pt-3 border-t border-slate-200 text-center text-xs text-slate-500">
+          Copyright &copy; 2026 Dashboard HSE Real Time | All Rights Reserved.
+        </footer>
       </div>
 
       {/* Report Detail / Update / Close Modal */}

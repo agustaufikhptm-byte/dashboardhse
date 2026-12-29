@@ -18,7 +18,13 @@ import {
   Clock,
   Image as ImageIcon,
   RotateCcw,
+  ClipboardList,
+  Droplets,
+  BarChart3,
+  PieChart,
+  ShieldCheck,
 } from 'lucide-react';
+import { K3Logo } from './K3Logo';
 import {
   formatTanggalIndo,
   HSEReport,
@@ -126,81 +132,115 @@ export function HomeView({
 
   return (
     <div className="space-y-6">
-      {/* Page Title & Primary Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#14231D]">
-            Home — Data Temuan HSE
-          </h1>
-          <p className="text-sm text-[#55665E] mt-1">
-            Ringkasan real-time seluruh laporan yang sudah diunggah di area WTP dan Intake.
-          </p>
-        </div>
+      {/* Full-Color Hero Banner */}
+      <div className="rounded-2xl bg-gradient-to-r from-[#065F46] via-[#0E7490] to-[#1D4ED8] p-5 sm:p-6 text-white shadow-lg shadow-slate-900/10">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="w-14 h-14 rounded-2xl bg-white shadow-md flex items-center justify-center shrink-0">
+              <K3Logo size={42} />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight leading-tight flex items-center gap-2">
+                <span>Home — Data Temuan HSE</span>
+                <ShieldCheck size={20} className="text-emerald-200 hidden sm:inline shrink-0" />
+              </h1>
+              <p className="text-xs sm:text-sm text-white/85 mt-1">
+                Ringkasan real-time seluruh laporan yang sudah diunggah di area WTP dan Intake.
+              </p>
+            </div>
+          </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            disabled={exporting || reports.length === 0}
-            onClick={onExportExcel}
-            className="h-10 inline-flex items-center gap-2 px-4 rounded-lg border border-[#CED7D2] bg-white hover:bg-[#F2F5F3] text-[#14231D] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-          >
-            <FileSpreadsheet size={16} className="text-[#0E7A4B]" />
-            <span>{exporting ? 'Menyiapkan...' : 'Download Excel'}</span>
-          </button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              disabled={exporting || reports.length === 0}
+              onClick={onExportExcel}
+              className="h-10 inline-flex items-center gap-2 px-4 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            >
+              <FileSpreadsheet size={16} className="text-emerald-200" />
+              <span>{exporting ? 'Menyiapkan...' : 'Download Excel'}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={onGoToInput}
-            className="h-10 inline-flex items-center gap-2 px-4 rounded-lg bg-[#0E7A4B] hover:bg-[#0A5E39] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Plus size={16} />
-            <span>Input Laporan</span>
-          </button>
+            <button
+              type="button"
+              onClick={onGoToInput}
+              className="h-10 inline-flex items-center gap-2 px-4 rounded-xl bg-white hover:bg-emerald-50 text-[#065F46] text-xs font-bold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Plus size={16} />
+              <span>Input Laporan</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* 4-Column KPI Strip */}
+      {/* 4-Column Color-Coded KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#DFE5E1] rounded-xl p-5">
-          <p className="text-xs font-medium text-[#55665E]">Total Temuan</p>
-          <p className="mt-2 text-3xl font-semibold text-[#14231D] font-mono tabular-nums">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-slate-600">Total Temuan</p>
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#2563EB] to-[#3B82F6] flex items-center justify-center shrink-0">
+              <ClipboardList size={18} className="text-white" />
+            </div>
+          </div>
+          <p className="mt-2 text-3xl font-bold text-[#1E3A8A] font-mono tabular-nums">
             {metrics.total}
           </p>
-          <p className="mt-1.5 text-xs text-[#6B7C74] tabular-nums">
+          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
             Urut tanggal upload
           </p>
         </div>
 
-        <div className="bg-white border border-[#DFE5E1] rounded-xl p-5">
-          <p className="text-xs font-medium text-[#55665E]">Status Open</p>
-          <p className="mt-2 text-3xl font-semibold text-[#B45309] font-mono tabular-nums">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-slate-600">Status Open</p>
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#D97706] to-[#F59E0B] flex items-center justify-center shrink-0">
+              <Clock size={18} className="text-white" />
+            </div>
+          </div>
+          <p className="mt-2 text-3xl font-bold text-[#B45309] font-mono tabular-nums">
             {metrics.open}
           </p>
-          <p className="mt-1.5 text-xs text-[#6B7C74]">
+          <p className="mt-1.5 text-xs text-slate-500">
             Perlu tindak lanjut &amp; foto After
           </p>
         </div>
 
-        <div className="bg-white border border-[#DFE5E1] rounded-xl p-5">
-          <p className="text-xs font-medium text-[#55665E]">Status Close</p>
-          <p className="mt-2 text-3xl font-semibold text-[#15803D] font-mono tabular-nums">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-slate-600">Status Close</p>
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#059669] to-[#10B981] flex items-center justify-center shrink-0">
+              <CheckCircle2 size={18} className="text-white" />
+            </div>
+          </div>
+          <p className="mt-2 text-3xl font-bold text-[#047857] font-mono tabular-nums">
             {metrics.close}
           </p>
-          <p className="mt-1.5 text-xs text-[#6B7C74] tabular-nums">
+          <p className="mt-1 text-xs text-slate-500 tabular-nums">
             Penyelesaian {metrics.closeRate}%
           </p>
+          <div className="mt-2 h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-[#10B981] to-[#059669] rounded-full transition-all"
+              style={{ width: `${metrics.closeRate}%` }}
+            />
+          </div>
         </div>
 
-        <div className="bg-white border border-[#DFE5E1] rounded-xl p-5">
-          <p className="text-xs font-medium text-[#55665E]">Area Lokasi</p>
-          <div className="mt-2 flex items-baseline gap-3 font-mono tabular-nums">
-            <span className="text-3xl font-semibold text-[#14231D]">{metrics.wtp}</span>
-            <span className="text-xs text-[#6B7C74]">WTP</span>
-            <span className="text-[#CED7D2]">/</span>
-            <span className="text-3xl font-semibold text-[#14231D]">{metrics.intake}</span>
-            <span className="text-xs text-[#6B7C74]">Intake</span>
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-slate-600">Area Lokasi</p>
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#4F46E5] to-[#7C3AED] flex items-center justify-center shrink-0">
+              <Droplets size={18} className="text-white" />
+            </div>
           </div>
-          <p className="mt-1.5 text-xs text-[#6B7C74]">
+          <div className="mt-2 flex items-baseline gap-2.5 font-mono tabular-nums">
+            <span className="text-3xl font-bold text-[#3730A3]">{metrics.wtp}</span>
+            <span className="text-xs text-slate-500">WTP</span>
+            <span className="text-slate-300">/</span>
+            <span className="text-3xl font-bold text-[#3730A3]">{metrics.intake}</span>
+            <span className="text-xs text-slate-500">Intake</span>
+          </div>
+          <p className="mt-1.5 text-xs text-slate-500">
             Sebaran dua area kerja
           </p>
         </div>
@@ -208,14 +248,19 @@ export function HomeView({
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <div className="bg-white border border-[#DFE5E1] rounded-xl p-5">
-          <div className="mb-4">
-            <h2 className="text-sm font-semibold text-[#14231D]">
-              Temuan per Kategori
-            </h2>
-            <p className="text-xs text-[#6B7C74] mt-0.5">
-              Perbandingan status Open dan Close di setiap kategori K3.
-            </p>
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
+              <BarChart3 size={18} className="text-[#2563EB]" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Temuan per Kategori
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Perbandingan status Open dan Close di setiap kategori K3.
+              </p>
+            </div>
           </div>
           <div className="h-[240px] w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -223,25 +268,25 @@ export function HomeView({
                 data={categoryData}
                 margin={{ top: 4, right: 12, left: -18, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E6ECE9" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
                 <XAxis
                   dataKey="name"
-                  tick={{ fontSize: 11, fill: '#55665E' }}
-                  axisLine={{ stroke: '#DFE5E1' }}
+                  tick={{ fontSize: 11, fill: '#475569' }}
+                  axisLine={{ stroke: '#E2E8F0' }}
                   tickLine={false}
                 />
                 <YAxis
                   allowDecimals={false}
-                  tick={{ fontSize: 11, fill: '#55665E' }}
+                  tick={{ fontSize: 11, fill: '#475569' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
                   contentStyle={{
-                    borderRadius: 8,
-                    border: '1px solid #DFE5E1',
+                    borderRadius: 10,
+                    border: '1px solid #E2E8F0',
                     fontSize: 12,
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.06)',
+                    boxShadow: '0 6px 16px rgba(15,23,42,0.08)',
                   }}
                 />
                 <Legend
@@ -249,20 +294,25 @@ export function HomeView({
                   iconType="square"
                 />
                 <Bar dataKey="Open" stackId="a" fill="#FDE047" radius={[0, 0, 0, 0]} maxBarSize={36} />
-                <Bar dataKey="Close" stackId="a" fill="#86EFAC" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                <Bar dataKey="Close" stackId="a" fill="#86EFAC" radius={[6, 6, 0, 0]} maxBarSize={36} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white border border-[#DFE5E1] rounded-xl p-5">
-          <div className="mb-4">
-            <h2 className="text-sm font-semibold text-[#14231D]">
-              Distribusi Temuan per PIC
-            </h2>
-            <p className="text-xs text-[#6B7C74] mt-0.5">
-              Jumlah temuan yang ditangani oleh masing-masing unit kerja.
-            </p>
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center shrink-0">
+              <PieChart size={18} className="text-[#059669]" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Distribusi Temuan per PIC
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Jumlah temuan yang ditangani oleh masing-masing unit kerja.
+              </p>
+            </div>
           </div>
           <div className="h-[240px] w-full">
             <ResponsiveContainer width="100%" height="100%">

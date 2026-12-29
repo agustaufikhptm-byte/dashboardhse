@@ -34,6 +34,12 @@ alter table public.hse_reports enable row level security;
 alter table public.hse_accounts enable row level security;
 alter table public.hse_personnel enable row level security;
 
+-- Hak akses schema & tabel untuk role anon (Publishable Key)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.hse_reports to anon, authenticated;
+grant select, insert, update, delete on table public.hse_accounts to anon, authenticated;
+grant select, insert, update, delete on table public.hse_personnel to anon, authenticated;
+
 -- Policy akses untuk Publishable Key (role: anon)
 -- Catatan keamanan: jika nanti beralih ke Secret Key (sb_secret_...) di Streamlit Secrets,
 -- hapus ketiga policy di bawah agar akses langsung dari luar server tertutup.

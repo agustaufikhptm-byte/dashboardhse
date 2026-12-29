@@ -10,7 +10,9 @@ import {
   Clock,
   Eye,
   AlertCircle,
+  FileText,
 } from 'lucide-react';
+import { K3Logo } from './K3Logo';
 import {
   DESKRIPSI_TEMPLATES,
   formatTanggalIndo,
@@ -58,9 +60,7 @@ export function InputLaporanView({
   const mobileCameraInputRef = useRef<HTMLInputElement | null>(null);
   const fileUploadInputRef = useRef<HTMLInputElement | null>(null);
 
-  const initialName = personnel.includes(currentUser.fullName)
-    ? currentUser.fullName
-    : personnel[0] || currentUser.fullName;
+  const initialName = personnel[0] || currentUser.fullName;
 
   const [namaUser, setNamaUser] = useState(initialName);
   const [newPersonName, setNewPersonName] = useState('');
@@ -94,8 +94,8 @@ export function InputLaporanView({
   );
 
   const allPersonnelOptions = useMemo(
-    () => Array.from(new Set([currentUser.fullName, ...personnel])),
-    [currentUser.fullName, personnel]
+    () => Array.from(new Set([...personnel])),
+    [personnel]
   );
 
   const handleStatusChange = (nextStatus: StatusOption) => {
@@ -185,26 +185,34 @@ export function InputLaporanView({
 
   return (
     <div className="space-y-6">
-      {/* Header & Excel Download Action */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#14231D]">
-            Input Laporan HSE
-          </h1>
-          <p className="text-sm text-[#55665E] mt-1">
-            Isi tabel pelaporan menggunakan pilihan drop-down, ambil foto Before/After langsung dari kamera HP, dan unduh laporan dalam format Excel.
-          </p>
-        </div>
+      {/* Full-Color Hero Banner & Excel Download Action */}
+      <div className="rounded-2xl bg-gradient-to-r from-[#1E3A8A] via-[#0284C7] to-[#059669] p-5 sm:p-6 text-white shadow-lg shadow-slate-900/10">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="w-14 h-14 rounded-2xl bg-white shadow-md flex items-center justify-center shrink-0">
+              <K3Logo size={42} />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight leading-tight flex items-center gap-2">
+                <span>Input Laporan HSE</span>
+                <FileText size={20} className="text-sky-200 hidden sm:inline shrink-0" />
+              </h1>
+              <p className="text-xs sm:text-sm text-white/85 mt-1">
+                Isi formulir drop-down, ambil foto Before/After dari kamera HP, dan unduh rekap Excel otomatis.
+              </p>
+            </div>
+          </div>
 
-        <button
-          type="button"
-          disabled={exporting || reports.length === 0}
-          onClick={onExportExcel}
-          className="h-10 inline-flex items-center gap-2 px-4 rounded-lg bg-[#0E5A38] hover:bg-[#0A4329] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
-        >
-          <FileSpreadsheet size={16} />
-          <span>{exporting ? 'Mengunduh Excel...' : 'Download Laporan (Excel)'}</span>
-        </button>
+          <button
+            type="button"
+            disabled={exporting || reports.length === 0}
+            onClick={onExportExcel}
+            className="h-10 inline-flex items-center gap-2 px-4 rounded-xl bg-white hover:bg-emerald-50 text-[#065F46] text-xs font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+          >
+            <FileSpreadsheet size={16} />
+            <span>{exporting ? 'Mengunduh Excel...' : 'Download Laporan (Excel)'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Hidden inputs for direct mobile camera & file gallery */}

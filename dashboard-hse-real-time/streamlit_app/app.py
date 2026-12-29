@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import html
 import io
 import json
 import math
@@ -62,13 +63,24 @@ STATUS_OPTIONS = ["Open", "Close"]
 PIC_OPTIONS = ["HSE", "MTC", "Produksi", "Laboratorium", "Logistik", "HOSS"]
 
 DEFAULT_PERSONNEL = [
+    "Indra Hisashi",
+    "Mulyono",
+    "Abdul Hofar",
+    "Meita Utari",
+    "Abdul Chalik",
+    "Arman Yusup",
+    "Muhammad Yusuf Bachtiar",
+    "Agus Taufik Hidayat",
+]
+
+LEGACY_PERSONNEL = {
     "Agus Taufik",
     "Budi Santoso",
     "Siti Rahma",
     "Dedi Kurniawan",
     "Rina Wijaya",
     "Hendra Saputra",
-]
+}
 
 DESKRIPSI_TEMPLATES = [
     "Rembesan air pada sambungan flange pipa sehingga lantai licin.",
@@ -335,9 +347,10 @@ def get_supabase_config() -> tuple[str, str] | None:
     if not raw_key:
         raw_key = os.environ.get("SUPABASE_KEY", "").strip()
     base_url = _normalize_supabase_url(raw_url)
-    if not base_url or not raw_key:
+    clean_key = raw_key.strip().strip('"').strip("'")
+    if not base_url or not clean_key:
         return None
-    return base_url, raw_key
+    return base_url, clean_key
 
 
 def _sb_headers(key: str, extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -375,7 +388,9 @@ def _sb_request(
         json=payload,
         timeout=15,
     )
-    resp.raise_for_status()
+    if not resp.ok:
+        detail = resp.text.strip()[:400]
+        raise RuntimeError(f"HTTP {resp.status_code} ({table}): {detail}")
     if resp.text.strip():
         return resp.json()
     return None
@@ -482,6 +497,11 @@ def save_account_data(account: dict[str, Any]) -> None:
         save_json(ACCOUNTS_FILE, st.session_state.accounts)
 
 
+def _order_personnel(names: list[str]) -> list[str]:
+    extras = [n for n in names if n and n not in DEFAULT_PERSONNEL and n not in LEGACY_PERSONNEL]
+    return list(dict.fromkeys(list(DEFAULT_PERSONNEL) + extras))
+
+
 def load_personnel_data() -> list[str]:
     if get_supabase_config():
         rows = _sb_request("GET", "hse_personnel", params={"select": "name"})
@@ -493,8 +513,8 @@ def load_personnel_data() -> list[str]:
                 prefer="resolution=ignore-duplicates",
             )
             return list(DEFAULT_PERSONNEL)
-        return [r["name"] for r in rows if r.get("name")]
-    return load_json(PERSONNEL_FILE, DEFAULT_PERSONNEL)
+        return _order_personnel([r["name"] for r in rows if r.get("name")])
+    return _order_personnel(load_json(PERSONNEL_FILE, DEFAULT_PERSONNEL))
 
 
 def add_personnel_data(name: str) -> None:
@@ -510,7 +530,7 @@ def add_personnel_data(name: str) -> None:
         )
     else:
         if cleaned not in st.session_state.personnel:
-            st.session_state.personnel.insert(0, cleaned)
+            st.session_state.personnel.append(cleaned)
             save_json(PERSONNEL_FILE, st.session_state.personnel)
 
 
@@ -840,67 +860,130 @@ def init_state() -> None:
 
 
 # ---------------------------------------------------------------------------
-# CSS Ringan untuk Sidebar Hijau Tua & Tampilan Bersih
+# Koleksi Ikon SVG Modern (Gaya Lucide) & Tema Full-Colour Profesional
 # ---------------------------------------------------------------------------
+ICON_PATHS = {
+    "shield": '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+    "clipboard": '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
+    "clock": '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    "check_circle": '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    "droplets": '<path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z"/><path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"/>',
+    "camera": '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    "file_sheet": '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/>',
+    "alert_triangle": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    "user_alert": '<circle cx="10" cy="8" r="5"/><path d="M2 21a8 8 0 0 1 11.1-7.3"/><path d="M19 16v3"/><path d="M19 22h.01"/>',
+    "sparkles": '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>',
+    "layers": '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+    "wrench": '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    "factory": '<path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M17 18h1"/><path d="M12 18h1"/><path d="M7 18h1"/>',
+    "flask": '<path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>',
+    "truck": '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+    "users": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    "bar_chart": '<line x1="12" x2="12" y1="20" y2="10"/><line x1="18" x2="18" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="16"/>',
+    "pie_chart": '<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>',
+    "book_open": '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+    "file_text": '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+    "map_pin": '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+    "calendar": '<rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>',
+    "search": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+}
+
+
+def svg_icon(name: str, color: str = "#FFFFFF", size: int = 20) -> str:
+    body = ICON_PATHS.get(name, ICON_PATHS["shield"])
+    return (
+        f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" '
+        f'stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+        f'xmlns="http://www.w3.org/2000/svg">{body}</svg>'
+    )
+
+
+def render_hero_banner(title: str, subtitle: str, icon_name: str, gradient: str) -> None:
+    st.markdown(
+        f"""
+        <div class="hse-hero" style="background:{gradient};">
+            <div class="hse-hero-inner">
+                <div class="hse-hero-badge">{build_k3_logo_svg(48)}</div>
+                <div class="hse-hero-text">
+                    <div class="hse-hero-title">{html.escape(title)}</div>
+                    <div class="hse-hero-sub">{html.escape(subtitle)}</div>
+                </div>
+                <div class="hse-hero-icon">{svg_icon(icon_name, "rgba(255,255,255,0.92)", 28)}</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_section_heading(title: str, subtitle: str, icon_name: str, accent_bg: str, accent_fg: str) -> None:
+    st.markdown(
+        f"""
+        <div class="hse-sec-head">
+            <div class="hse-sec-icon" style="background:{accent_bg};">{svg_icon(icon_name, accent_fg, 19)}</div>
+            <div>
+                <div class="hse-sec-title">{html.escape(title)}</div>
+                <div class="hse-sec-sub">{html.escape(subtitle)}</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def inject_styles() -> None:
     st.markdown(
         """
         <style>
-        .stApp { background-color: #FFFFFF; }
-        section[data-testid="stSidebar"] { background-color: #0E1C17; }
-        section[data-testid="stSidebar"] * { color: #F1F5F3; }
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap');
+
+        html, body, [class*="css"] {
+            font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+        }
+        .stApp {
+            background: linear-gradient(180deg, #F0F6F5 0%, #F4F7FB 55%, #F8FAFC 100%);
+        }
+        .block-container {
+            padding-top: 1.4rem !important;
+            padding-bottom: 1.4rem !important;
+            max-width: 1280px !important;
+        }
+
+        /* ---------------- Sidebar Modern Hijau Emerald ---------------- */
+        section[data-testid="stSidebar"] {
+            background: linear-gradient(180deg, #071A15 0%, #0D2B22 52%, #113830 100%) !important;
+            border-right: 1px solid rgba(255,255,255,0.08);
+        }
+        section[data-testid="stSidebar"] * {
+            color: #F1F5F9;
+        }
+        section[data-testid="stSidebar"] .stRadio > div[role="radiogroup"] {
+            gap: 6px;
+        }
         section[data-testid="stSidebar"] .stRadio label {
-            padding: 6px 8px;
-            border-radius: 6px;
+            padding: 11px 14px !important;
+            border-radius: 10px !important;
+            transition: all 0.18s ease !important;
+            border: 1px solid transparent !important;
+            background: rgba(255,255,255,0.03) !important;
+            cursor: pointer !important;
         }
-        div[data-testid="stMetric"] {
-            background: #FFFFFF;
-            border: 1px solid #DFE5E1;
-            border-radius: 10px;
-            padding: 14px 16px;
+        section[data-testid="stSidebar"] .stRadio label:hover {
+            background: rgba(16, 185, 129, 0.18) !important;
+            border-color: rgba(52, 211, 153, 0.35) !important;
         }
-        button[kind="primary"],
-        button[kind="primaryFormSubmit"],
-        button[data-testid="stBaseButton-primary"],
-        button[data-testid="stBaseButton-primaryFormSubmit"],
-        button[data-testid="baseButton-primary"],
-        button[data-testid="baseButton-primaryFormSubmit"] {
-            background-color: #2563EB !important;
-            border-color: #2563EB !important;
-            color: #FFFFFF !important;
-        }
-        button[kind="primary"]:hover,
-        button[kind="primaryFormSubmit"]:hover,
-        button[data-testid="stBaseButton-primary"]:hover,
-        button[data-testid="stBaseButton-primaryFormSubmit"]:hover,
-        button[data-testid="baseButton-primary"]:hover,
-        button[data-testid="baseButton-primaryFormSubmit"]:hover {
-            background-color: #1D4ED8 !important;
-            border-color: #1D4ED8 !important;
-            color: #FFFFFF !important;
-        }
-        button[kind="primary"] p,
-        button[kind="primaryFormSubmit"] p,
-        button[data-testid="stBaseButton-primary"] p,
-        button[data-testid="stBaseButton-primaryFormSubmit"] p {
-            color: #FFFFFF !important;
-        }
-        input[aria-label="Username"],
-        input[placeholder="Masukkan username"],
-        input[aria-label="Nama Lengkap"],
-        input[placeholder="Contoh: Hendra Saputra"],
-        input[aria-label="Username Baru"] {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2331333F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E") !important;
-            background-repeat: no-repeat !important;
-            background-position: right 12px center !important;
-            background-size: 18px 18px !important;
-            padding-right: 40px !important;
+        section[data-testid="stSidebar"] .stRadio label:has(input:checked) {
+            background: linear-gradient(135deg, #059669 0%, #0EA5A4 100%) !important;
+            border-color: rgba(255,255,255,0.22) !important;
+            box-shadow: 0 6px 16px rgba(5, 150, 105, 0.35) !important;
         }
         section[data-testid="stSidebar"] .stRadio label p {
             color: #FFFFFF !important;
+            font-weight: 600 !important;
+            font-size: 13.5px !important;
             display: flex !important;
             align-items: center !important;
-            gap: 8px !important;
+            gap: 10px !important;
             margin: 0 !important;
         }
         section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(1) p::before,
@@ -909,31 +992,84 @@ def inject_styles() -> None:
         section[data-testid="stSidebar"] button p::before {
             content: "";
             display: inline-block;
-            width: 17px;
-            height: 17px;
+            width: 18px;
+            height: 18px;
             flex-shrink: 0;
             background-repeat: no-repeat;
             background-size: contain;
             background-position: center;
         }
         section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(1) p::before {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3Cpolyline points='9 22 9 12 15 12 15 22'/%3E%3C/svg%3E");
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3Cpolyline points='9 22 9 12 15 12 15 22'/%3E%3C/svg%3E");
         }
         section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(2) p::before {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpolyline points='14 2 14 8 20 8'/%3E%3Cline x1='16' y1='13' x2='8' y2='13'/%3E%3Cline x1='16' y1='17' x2='8' y2='17'/%3E%3Cpolyline points='10 9 9 9 8 9'/%3E%3C/svg%3E");
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpolyline points='14 2 14 8 20 8'/%3E%3Cline x1='16' y1='13' x2='8' y2='13'/%3E%3Cline x1='16' y1='17' x2='8' y2='17'/%3E%3Cpolyline points='10 9 9 9 8 9'/%3E%3C/svg%3E");
         }
         section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(3) p::before {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z'/%3E%3Cpath d='M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z'/%3E%3C/svg%3E");
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z'/%3E%3Cpath d='M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z'/%3E%3C/svg%3E");
         }
+        section[data-testid="stSidebar"] hr {
+            border-color: rgba(255,255,255,0.12) !important;
+            margin: 14px 0 !important;
+        }
+        .sb-profile-card {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 12px;
+        }
+        .sb-avatar {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #2563EB 0%, #0EA5A4 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 14px;
+            color: #FFFFFF;
+            flex-shrink: 0;
+        }
+        .sb-name {
+            font-size: 13px;
+            font-weight: 700;
+            color: #FFFFFF;
+            line-height: 1.25;
+        }
+        .sb-role {
+            font-size: 11px;
+            color: rgba(241,245,249,0.72);
+            margin-top: 2px;
+        }
+        .sb-menu-label {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: rgba(241,245,249,0.48);
+            margin: 10px 4px 6px 4px;
+        }
+
+        /* Tombol Logout Hitam Elegan dengan Ikon Putih & Hover Merah */
         section[data-testid="stSidebar"] button {
-            background-color: #000000 !important;
+            background: #09090B !important;
             border: 1px solid #3F3F46 !important;
+            border-radius: 10px !important;
             color: #FFFFFF !important;
+            font-weight: 600 !important;
+            padding: 10px 14px !important;
+            transition: all 0.18s ease !important;
         }
         section[data-testid="stSidebar"] button:hover {
-            background-color: #262626 !important;
-            border-color: #FFFFFF !important;
+            background: #DC2626 !important;
+            border-color: #EF4444 !important;
             color: #FFFFFF !important;
+            box-shadow: 0 6px 14px rgba(220, 38, 38, 0.35) !important;
         }
         section[data-testid="stSidebar"] button p {
             color: #FFFFFF !important;
@@ -942,9 +1078,385 @@ def inject_styles() -> None:
             justify-content: center !important;
             gap: 8px !important;
             margin: 0 !important;
+            font-weight: 600 !important;
         }
         section[data-testid="stSidebar"] button p::before {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/%3E%3Cpolyline points='16 17 21 12 16 7'/%3E%3Cline x1='21' y1='12' x2='9' y2='12'/%3E%3C/svg%3E");
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/%3E%3Cpolyline points='16 17 21 12 16 7'/%3E%3Cline x1='21' y1='12' x2='9' y2='12'/%3E%3C/svg%3E");
+        }
+
+        /* ---------------- Tombol Utama Biru Gradien ---------------- */
+        button[kind="primary"],
+        button[kind="primaryFormSubmit"],
+        button[data-testid="stBaseButton-primary"],
+        button[data-testid="stBaseButton-primaryFormSubmit"],
+        button[data-testid="baseButton-primary"],
+        button[data-testid="baseButton-primaryFormSubmit"] {
+            background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%) !important;
+            border: none !important;
+            border-radius: 10px !important;
+            color: #FFFFFF !important;
+            font-weight: 600 !important;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
+            transition: transform 0.14s ease, box-shadow 0.18s ease !important;
+        }
+        button[kind="primary"]:hover,
+        button[kind="primaryFormSubmit"]:hover,
+        button[data-testid="stBaseButton-primary"]:hover,
+        button[data-testid="stBaseButton-primaryFormSubmit"]:hover,
+        button[data-testid="baseButton-primary"]:hover,
+        button[data-testid="baseButton-primaryFormSubmit"]:hover {
+            background: linear-gradient(135deg, #1D4ED8 0%, #1E40AF 100%) !important;
+            color: #FFFFFF !important;
+            transform: translateY(-1px) !important;
+            box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35) !important;
+        }
+        button[kind="primary"] p,
+        button[kind="primaryFormSubmit"] p,
+        button[data-testid="stBaseButton-primary"] p,
+        button[data-testid="stBaseButton-primaryFormSubmit"] p {
+            color: #FFFFFF !important;
+            font-weight: 600 !important;
+        }
+
+        /* ---------------- Ikon Person pada Input Login & Daftar ---------------- */
+        input[aria-label="Username"],
+        input[placeholder="Masukkan username"],
+        input[aria-label="Nama Lengkap"],
+        input[placeholder="Contoh: Hendra Saputra"],
+        input[aria-label="Username Baru"] {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%232563EB' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E") !important;
+            background-repeat: no-repeat !important;
+            background-position: right 12px center !important;
+            background-size: 18px 18px !important;
+            padding-right: 40px !important;
+        }
+
+        /* ---------------- Hero Banner Full-Colour ---------------- */
+        .hse-hero {
+            border-radius: 16px;
+            padding: 20px 24px;
+            margin-bottom: 18px;
+            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+            color: #FFFFFF;
+        }
+        .hse-hero-inner {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        .hse-hero-badge {
+            width: 58px;
+            height: 58px;
+            border-radius: 14px;
+            background: #FFFFFF;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 6px 14px rgba(0,0,0,0.16);
+            flex-shrink: 0;
+        }
+        .hse-hero-text { flex: 1; min-width: 0; }
+        .hse-hero-title {
+            font-size: 23px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+            color: #FFFFFF;
+        }
+        .hse-hero-sub {
+            font-size: 13px;
+            color: rgba(255,255,255,0.88);
+            margin-top: 3px;
+        }
+        .hse-hero-icon {
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
+            background: rgba(255,255,255,0.16);
+            border: 1px solid rgba(255,255,255,0.22);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        /* ---------------- Login Banner ---------------- */
+        .login-banner {
+            background: linear-gradient(135deg, #065F46 0%, #0E7490 55%, #1D4ED8 100%);
+            border-radius: 14px;
+            padding: 20px 22px;
+            margin-bottom: 18px;
+            color: #FFFFFF;
+            box-shadow: 0 8px 20px rgba(6, 95, 70, 0.22);
+        }
+        .login-banner-row {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .login-logo-box {
+            width: 56px;
+            height: 56px;
+            border-radius: 14px;
+            background: #FFFFFF;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+        }
+        .login-title {
+            font-size: 21px;
+            font-weight: 800;
+            color: #FFFFFF;
+            line-height: 1.2;
+        }
+        .login-sub {
+            font-size: 12.5px;
+            color: rgba(255,255,255,0.88);
+            margin-top: 2px;
+        }
+        .login-feats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: 14px;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255,255,255,0.2);
+            font-size: 11px;
+            color: rgba(255,255,255,0.92);
+        }
+        .login-feat {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 600;
+        }
+
+        /* ---------------- KPI Cards Berwarna ---------------- */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+        @media (max-width: 900px) {
+            .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+        .kpi-card {
+            background: #FFFFFF;
+            border-radius: 14px;
+            padding: 16px 18px;
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+        }
+        .kpi-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+        .kpi-label {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #475569;
+        }
+        .kpi-ico {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .kpi-val {
+            font-family: 'IBM Plex Mono', monospace;
+            font-variant-numeric: tabular-nums;
+            font-size: 28px;
+            font-weight: 700;
+            line-height: 1.1;
+        }
+        .kpi-foot {
+            font-size: 11.5px;
+            color: #64748B;
+            margin-top: 6px;
+        }
+        .kpi-bar {
+            width: 100%;
+            height: 6px;
+            background: #E2E8F0;
+            border-radius: 99px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        .kpi-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #10B981, #059669);
+            border-radius: 99px;
+        }
+
+        /* ---------------- Heading Seksi ---------------- */
+        .hse-sec-head {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            margin: 14px 0 10px 0;
+        }
+        .hse-sec-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .hse-sec-title {
+            font-size: 15.5px;
+            font-weight: 700;
+            color: #0F172A;
+            line-height: 1.25;
+        }
+        .hse-sec-sub {
+            font-size: 12px;
+            color: #64748B;
+        }
+
+        /* ---------------- Glossary & PIC Color Cards ---------------- */
+        .gls-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+        @media (max-width: 820px) {
+            .gls-grid { grid-template-columns: 1fr; }
+        }
+        .gls-card {
+            background: #FFFFFF;
+            border-radius: 14px;
+            border: 1px solid #E2E8F0;
+            padding: 16px 18px;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+            display: flex;
+            gap: 14px;
+            align-items: flex-start;
+        }
+        .gls-ico {
+            width: 46px;
+            height: 46px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .gls-code {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+        }
+        .gls-name {
+            font-size: 15.5px;
+            font-weight: 700;
+            color: #0F172A;
+            margin-top: 2px;
+        }
+        .gls-desc {
+            font-size: 12.5px;
+            color: #475569;
+            line-height: 1.5;
+            margin-top: 4px;
+        }
+        .pic-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+        @media (max-width: 900px) {
+            .pic-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+        .pic-card {
+            background: #FFFFFF;
+            border-radius: 12px;
+            border: 1px solid #E2E8F0;
+            padding: 14px 16px;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+        }
+        .pic-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+        .pic-ico {
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .pic-title {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #0F172A;
+        }
+        .pic-desc {
+            font-size: 12px;
+            color: #475569;
+            line-height: 1.5;
+        }
+        .area-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 14px;
+            margin-top: 6px;
+        }
+        @media (max-width: 800px) {
+            .area-grid { grid-template-columns: 1fr; }
+        }
+        .area-card {
+            border-radius: 14px;
+            padding: 16px 18px;
+            color: #FFFFFF;
+            box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
+        }
+        .area-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 15px;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+        .area-desc {
+            font-size: 12.5px;
+            color: rgba(255,255,255,0.9);
+            line-height: 1.5;
+        }
+
+        /* ---------------- Container Borders & Inputs ---------------- */
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            background: #FFFFFF;
+            border-radius: 16px !important;
+            border-color: #E2E8F0 !important;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05) !important;
+        }
+        div[data-testid="stDownloadButton"] button {
+            background: linear-gradient(135deg, #059669 0%, #0D9488 100%) !important;
+            border: none !important;
+            color: #FFFFFF !important;
+            font-weight: 600 !important;
+            border-radius: 10px !important;
+        }
+        div[data-testid="stDownloadButton"] button p {
+            color: #FFFFFF !important;
         }
         </style>
         """,
@@ -956,10 +1468,29 @@ def inject_styles() -> None:
 # Halaman Login
 # ---------------------------------------------------------------------------
 def render_login() -> None:
-    left, center, right = st.columns([1, 1.4, 1])
+    _, center, _ = st.columns([0.85, 1.55, 0.85])
     with center:
         with st.container(border=True):
-            render_brand_header("Sistem Pelaporan & Pemantauan K3 (WTP & Intake)", size=48)
+            st.markdown(
+                f"""
+                <div class="login-banner">
+                    <div class="login-banner-row">
+                        <div class="login-logo-box">{build_k3_logo_svg(44)}</div>
+                        <div>
+                            <div class="login-title">Dashboard HSE Real Time</div>
+                            <div class="login-sub">Sistem Pelaporan &amp; Pemantauan K3 — WTP &amp; Intake</div>
+                        </div>
+                    </div>
+                    <div class="login-feats">
+                        <div class="login-feat">{svg_icon("camera", "#A7F3D0", 14)}<span>Foto Before/After</span></div>
+                        <div class="login-feat">{svg_icon("bar_chart", "#BAE6FD", 14)}<span>Grafik Real Time</span></div>
+                        <div class="login-feat">{svg_icon("file_sheet", "#FDE68A", 14)}<span>Ekspor Excel</span></div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
             tab_login, tab_reg = st.tabs(["Masuk Akun", "Daftar Akun Baru"])
 
             with tab_login:
@@ -980,9 +1511,12 @@ def render_login() -> None:
                         )
                         if found:
                             st.session_state.current_user = sanitize_account(found)
-                            if found["full_name"] not in st.session_state.personnel:
+                            if (
+                                found["full_name"] not in st.session_state.personnel
+                                and found["full_name"] not in LEGACY_PERSONNEL
+                            ):
                                 add_personnel_data(found["full_name"])
-                                st.session_state.personnel.insert(0, found["full_name"])
+                                st.session_state.personnel.append(found["full_name"])
                             st.rerun()
                         else:
                             st.error("Username atau password tidak sesuai.")
@@ -1017,7 +1551,7 @@ def render_login() -> None:
                                 st.session_state.accounts.append(acc)
                             if acc["full_name"] not in st.session_state.personnel:
                                 add_personnel_data(acc["full_name"])
-                                st.session_state.personnel.insert(0, acc["full_name"])
+                                st.session_state.personnel.append(acc["full_name"])
                             st.session_state.current_user = sanitize_account(acc)
                             st.rerun()
 
@@ -1026,14 +1560,19 @@ def render_login() -> None:
 # Halaman Home
 # ---------------------------------------------------------------------------
 def render_home() -> None:
-    hdr_col, btn_col = st.columns([4, 1])
-    with hdr_col:
-        render_brand_header("Home — Data Temuan HSE Real Time", size=40)
-    with btn_col:
+    render_hero_banner(
+        "Dashboard HSE Real Time",
+        "Ringkasan pemantauan temuan K3 di area WTP & Intake secara langsung",
+        "shield",
+        "linear-gradient(135deg, #065F46 0%, #0E7490 58%, #1D4ED8 100%)",
+    )
+
+    _, act_col = st.columns([4.2, 1])
+    with act_col:
         if st.button("Muat Ulang Data", use_container_width=True):
             st.rerun()
-    reports = sort_reports(st.session_state.reports)
 
+    reports = sort_reports(st.session_state.reports)
     total = len(reports)
     open_c = sum(1 for r in reports if r.get("status") == "Open")
     close_c = sum(1 for r in reports if r.get("status") == "Close")
@@ -1041,102 +1580,177 @@ def render_home() -> None:
     intake_c = sum(1 for r in reports if r.get("lokasi") == "Intake")
     pct = (close_c / total * 100) if total else 0.0
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Total Temuan", total)
-    c2.metric("Status Open", open_c)
-    c3.metric("Status Close", close_c, f"{pct:.1f}% Pemenuhan")
-    c4.metric("WTP / Intake", f"{wtp_c} / {intake_c}")
+    # 4 KPI Cards Berwarna dengan Ikon Modern & Progress Bar Pemenuhan
+    st.markdown(
+        f"""
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-top">
+                    <span class="kpi-label">Total Temuan</span>
+                    <div class="kpi-ico" style="background:linear-gradient(135deg,#2563EB,#3B82F6);">{svg_icon("clipboard","#FFFFFF",19)}</div>
+                </div>
+                <div class="kpi-val" style="color:#1E3A8A;">{total}</div>
+                <div class="kpi-foot">Seluruh laporan terdaftar</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-top">
+                    <span class="kpi-label">Status Open</span>
+                    <div class="kpi-ico" style="background:linear-gradient(135deg,#D97706,#F59E0B);">{svg_icon("clock","#FFFFFF",19)}</div>
+                </div>
+                <div class="kpi-val" style="color:#B45309;">{open_c}</div>
+                <div class="kpi-foot">Perlu tindak lanjut &amp; foto After</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-top">
+                    <span class="kpi-label">Status Close</span>
+                    <div class="kpi-ico" style="background:linear-gradient(135deg,#059669,#10B981);">{svg_icon("check_circle","#FFFFFF",19)}</div>
+                </div>
+                <div class="kpi-val" style="color:#047857;">{close_c}</div>
+                <div class="kpi-foot">{pct:.1f}% Pemenuhan K3</div>
+                <div class="kpi-bar"><div class="kpi-bar-fill" style="width:{min(pct, 100):.1f}%;"></div></div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-top">
+                    <span class="kpi-label">WTP / Intake</span>
+                    <div class="kpi-ico" style="background:linear-gradient(135deg,#4F46E5,#7C3AED);">{svg_icon("droplets","#FFFFFF",19)}</div>
+                </div>
+                <div class="kpi-val" style="color:#3730A3;">{wtp_c} / {intake_c}</div>
+                <div class="kpi-foot">Sebaran area operasional</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     # Grafik Status Open (Kuning Muda #FDE047) & Status Close (Hijau Muda #86EFAC)
     col_g1, col_g2 = st.columns(2)
     with col_g1:
-        st.subheader("Temuan per Kategori")
-        kat_labels = ["UC (IPA)", "UA (IPA)", "UC (Proyek)", "UA (Proyek)", "HK", "OTH"]
-        open_vals = [sum(1 for r in reports if r["kategori"] == k and r["status"] == "Open") for k in KATEGORI_OPTIONS]
-        close_vals = [sum(1 for r in reports if r["kategori"] == k and r["status"] == "Close") for k in KATEGORI_OPTIONS]
-        fig_kat = go.Figure(
-            data=[
-                go.Bar(name="Open", x=kat_labels, y=open_vals, marker_color="#FDE047"),
-                go.Bar(name="Close", x=kat_labels, y=close_vals, marker_color="#86EFAC"),
-            ]
-        )
-        fig_kat.update_layout(barmode="stack", height=290, margin=dict(l=10, r=10, t=20, b=20), yaxis=dict(dtick=1))
-        st.plotly_chart(fig_kat, use_container_width=True)
+        with st.container(border=True):
+            render_section_heading(
+                "Temuan per Kategori",
+                "Status Open (Kuning) & Close (Hijau) tiap kategori K3",
+                "bar_chart",
+                "#EFF6FF",
+                "#2563EB",
+            )
+            kat_labels = ["UC (IPA)", "UA (IPA)", "UC (Proyek)", "UA (Proyek)", "HK", "OTH"]
+            open_vals = [sum(1 for r in reports if r["kategori"] == k and r["status"] == "Open") for k in KATEGORI_OPTIONS]
+            close_vals = [sum(1 for r in reports if r["kategori"] == k and r["status"] == "Close") for k in KATEGORI_OPTIONS]
+            fig_kat = go.Figure(
+                data=[
+                    go.Bar(name="Open", x=kat_labels, y=open_vals, marker_color="#FDE047"),
+                    go.Bar(name="Close", x=kat_labels, y=close_vals, marker_color="#86EFAC"),
+                ]
+            )
+            fig_kat.update_layout(
+                barmode="stack",
+                height=290,
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                margin=dict(l=8, r=8, t=12, b=16),
+                yaxis=dict(dtick=1, gridcolor="#E2E8F0"),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                font=dict(family="Plus Jakarta Sans, sans-serif", size=11, color="#334155"),
+            )
+            st.plotly_chart(fig_kat, use_container_width=True)
 
     with col_g2:
-        st.subheader("Distribusi Temuan per PIC")
-        pic_open = [sum(1 for r in reports if r["pic"] == p and r["status"] == "Open") for p in PIC_OPTIONS]
-        pic_close = [sum(1 for r in reports if r["pic"] == p and r["status"] == "Close") for p in PIC_OPTIONS]
-        fig_pic = go.Figure(
-            data=[
-                go.Bar(name="Open", x=PIC_OPTIONS, y=pic_open, marker_color="#FDE047"),
-                go.Bar(name="Close", x=PIC_OPTIONS, y=pic_close, marker_color="#86EFAC"),
-            ]
+        with st.container(border=True):
+            render_section_heading(
+                "Distribusi Temuan per PIC",
+                "Jumlah temuan berdasarkan unit penanggung jawab",
+                "pie_chart",
+                "#ECFDF5",
+                "#059669",
+            )
+            pic_open = [sum(1 for r in reports if r["pic"] == p and r["status"] == "Open") for p in PIC_OPTIONS]
+            pic_close = [sum(1 for r in reports if r["pic"] == p and r["status"] == "Close") for p in PIC_OPTIONS]
+            fig_pic = go.Figure(
+                data=[
+                    go.Bar(name="Open", x=PIC_OPTIONS, y=pic_open, marker_color="#FDE047"),
+                    go.Bar(name="Close", x=PIC_OPTIONS, y=pic_close, marker_color="#86EFAC"),
+                ]
+            )
+            fig_pic.update_layout(
+                barmode="stack",
+                height=290,
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                margin=dict(l=8, r=8, t=12, b=16),
+                yaxis=dict(dtick=1, gridcolor="#E2E8F0"),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                font=dict(family="Plus Jakarta Sans, sans-serif", size=11, color="#334155"),
+            )
+            st.plotly_chart(fig_pic, use_container_width=True)
+
+    # Filter & Daftar Data
+    with st.container(border=True):
+        render_section_heading(
+            "Daftar Data Laporan yang Sudah Diupload",
+            "Gunakan pencarian atau filter untuk menemukan temuan dengan cepat",
+            "search",
+            "#EEF2FF",
+            "#4F46E5",
         )
-        fig_pic.update_layout(barmode="stack", height=290, margin=dict(l=10, r=10, t=20, b=20), yaxis=dict(dtick=1))
-        st.plotly_chart(fig_pic, use_container_width=True)
+        f1, f2, f3, f4 = st.columns([1.4, 1, 1, 1])
+        search_q = f1.text_input("Cari temuan", placeholder="Nama user, deskripsi, lokasi...")
+        f_status = f2.selectbox("Filter Status", ["Semua"] + STATUS_OPTIONS)
+        f_lokasi = f3.selectbox("Filter Lokasi", ["Semua"] + LOKASI_OPTIONS)
+        f_pic = f4.selectbox("Filter PIC", ["Semua"] + PIC_OPTIONS)
 
-    # Filter & Unduh Excel
-    st.subheader("Daftar Data Laporan yang Sudah Diupload")
-    f1, f2, f3, f4 = st.columns([1.4, 1, 1, 1])
-    search_q = f1.text_input("Cari temuan", placeholder="Nama user, deskripsi, lokasi...")
-    f_status = f2.selectbox("Filter Status", ["Semua"] + STATUS_OPTIONS)
-    f_lokasi = f3.selectbox("Filter Lokasi", ["Semua"] + LOKASI_OPTIONS)
-    f_pic = f4.selectbox("Filter PIC", ["Semua"] + PIC_OPTIONS)
-
-    filtered = []
-    for idx, r in enumerate(reports, start=1):
-        if f_status != "Semua" and r.get("status") != f_status:
-            continue
-        if f_lokasi != "Semua" and r.get("lokasi") != f_lokasi:
-            continue
-        if f_pic != "Semua" and r.get("pic") != f_pic:
-            continue
-        if search_q:
-            hay = " ".join(
-                str(r.get(k, ""))
-                for k in ("nama_user", "deskripsi", "kategori", "lokasi", "lokasi_deskripsi", "pic", "keterangan")
-            ).lower()
-            if search_q.lower() not in hay:
+        filtered = []
+        for idx, r in enumerate(reports, start=1):
+            if f_status != "Semua" and r.get("status") != f_status:
                 continue
-        filtered.append((idx, r))
+            if f_lokasi != "Semua" and r.get("lokasi") != f_lokasi:
+                continue
+            if f_pic != "Semua" and r.get("pic") != f_pic:
+                continue
+            if search_q:
+                hay = " ".join(
+                    str(r.get(k, ""))
+                    for k in ("nama_user", "deskripsi", "kategori", "lokasi", "lokasi_deskripsi", "pic", "keterangan")
+                ).lower()
+                if search_q.lower() not in hay:
+                    continue
+            filtered.append((idx, r))
 
-    if reports:
-        excel_bytes = build_excel_bytes(reports)
-        st.download_button(
-            label=f"Download Laporan Excel (.xlsx) — {len(reports)} data",
-            data=excel_bytes,
-            file_name=f"Laporan_HSE_RealTime_{date.today().isoformat()}.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        )
+        if reports:
+            excel_bytes = build_excel_bytes(reports)
+            st.download_button(
+                label=f"Download Laporan Excel (.xlsx) — {len(reports)} data",
+                data=excel_bytes,
+                file_name=f"Laporan_HSE_RealTime_{date.today().isoformat()}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
 
-    if not filtered:
-        st.info("Belum ada data yang sesuai dengan filter.")
-        return
+        if not filtered:
+            st.info("Belum ada data yang sesuai dengan filter.")
+            return
 
-    table_rows = []
-    for no, r in filtered:
-        lok = r.get("lokasi", "-")
-        if r.get("lokasi_deskripsi"):
-            lok = f"{lok} ({r['lokasi_deskripsi']})"
-        table_rows.append(
-            {
-                "No": no,
-                "Nama User": r.get("nama_user"),
-                "Tanggal": format_tgl(r.get("tanggal")),
-                "Deskripsi": r.get("deskripsi"),
-                "Foto Before": "Ada" if r.get("foto_before_b64") else "-",
-                "Foto After": "Ada" if r.get("foto_after_b64") else "-",
-                "Kategori": r.get("kategori"),
-                "Lokasi": lok,
-                "Status": r.get("status"),
-                "PIC": r.get("pic"),
-                "Tanggal Rencana": format_tgl(r.get("tanggal_rencana")),
-                "Due Date": format_tgl(r.get("due_date")),
-                "Keterangan": r.get("keterangan") or "-",
-            }
-        )
-    st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
+        table_rows = []
+        for no, r in filtered:
+            lok = r.get("lokasi", "-")
+            if r.get("lokasi_deskripsi"):
+                lok = f"{lok} ({r['lokasi_deskripsi']})"
+            table_rows.append(
+                {
+                    "No": no,
+                    "Nama User": r.get("nama_user"),
+                    "Tanggal": format_tgl(r.get("tanggal")),
+                    "Deskripsi": r.get("deskripsi"),
+                    "Foto Before": "Ada" if r.get("foto_before_b64") else "-",
+                    "Foto After": "Ada" if r.get("foto_after_b64") else "-",
+                    "Kategori": r.get("kategori"),
+                    "Lokasi": lok,
+                    "Status": r.get("status"),
+                    "PIC": r.get("pic"),
+                    "Tanggal Rencana": format_tgl(r.get("tanggal_rencana")),
+                    "Due Date": format_tgl(r.get("due_date")),
+                    "Keterangan": r.get("keterangan") or "-",
+                }
+            )
+        st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
 
     # Kelola / Edit Laporan Terpilih
     with st.expander("Lihat Foto / Ubah Status / Hapus Laporan"):
@@ -1200,10 +1814,14 @@ def render_home() -> None:
 # Halaman Input Laporan
 # ---------------------------------------------------------------------------
 def render_input() -> None:
-    render_brand_header("Input Laporan HSE", size=40)
+    render_hero_banner(
+        "Input Laporan HSE",
+        "Dokumentasikan temuan lapangan, foto Before/After, dan unduh rekap Excel",
+        "file_text",
+        "linear-gradient(135deg, #1E3A8A 0%, #0284C7 55%, #059669 100%)",
+    )
     current = st.session_state.current_user
 
-    # Tambah nama user baru ke drop-down
     with st.expander("+ Tambah Nama User Baru ke Drop-down"):
         add_col1, add_col2 = st.columns([3, 1])
         new_person = add_col1.text_input("Nama personil baru", label_visibility="collapsed", placeholder="Ketik nama personil...")
@@ -1215,159 +1833,264 @@ def render_input() -> None:
                 st.success(f"Nama '{cleaned}' ditambahkan ke drop-down.")
                 st.rerun()
 
-    personnel_opts = list(dict.fromkeys([current["full_name"]] + st.session_state.personnel))
+    personnel_opts = _order_personnel(st.session_state.personnel)
 
-    # Pilihan foto Before/After & Kamera HP di luar form agar preview langsung muncul
-    st.subheader("1. Upload Photo Temuan (Before & After)")
-    photo_slot = st.selectbox("Pilih Slot Foto", ["Before", "After"])
-    src_mode = st.radio(
-        "Sumber Foto",
-        ["Kamera HP / Webcam", "Upload dari Galeri / File"],
-        horizontal=True,
-    )
-
-    if "draft_before" not in st.session_state:
-        st.session_state.draft_before = None
-    if "draft_after" not in st.session_state:
-        st.session_state.draft_after = None
-
-    if src_mode == "Kamera HP / Webcam":
-        cam_photo = st.camera_input(f"Ambil Foto {photo_slot}")
-        if cam_photo is not None:
-            b64 = image_bytes_to_b64(cam_photo.getvalue())
-            if photo_slot == "Before":
-                st.session_state.draft_before = b64
-            else:
-                st.session_state.draft_after = b64
-    else:
-        up_photo = st.file_uploader(
-            f"Upload Foto {photo_slot}",
-            type=["jpg", "jpeg", "png", "webp"],
-            key=f"uploader_{photo_slot}",
+    # Langkah 1: Foto Before & After
+    with st.container(border=True):
+        render_section_heading(
+            "1. Upload Photo Temuan (Before & After)",
+            "Ambil langsung dari kamera HP / webcam atau unggah dari galeri",
+            "camera",
+            "#EFF6FF",
+            "#2563EB",
         )
-        if up_photo is not None:
-            b64 = image_bytes_to_b64(up_photo.getvalue())
-            if photo_slot == "Before":
-                st.session_state.draft_before = b64
-            else:
-                st.session_state.draft_after = b64
+        photo_slot = st.selectbox("Pilih Slot Foto", ["Before", "After"])
+        src_mode = st.radio(
+            "Sumber Foto",
+            ["Kamera HP / Webcam", "Upload dari Galeri / File"],
+            horizontal=True,
+        )
 
-    pv1, pv2 = st.columns(2)
-    with pv1:
-        st.caption("Preview Foto Before")
-        if st.session_state.draft_before:
-            st.image(b64_to_bytes(st.session_state.draft_before), use_container_width=True)
-            if st.button("Hapus Foto Before"):
-                st.session_state.draft_before = None
-                st.rerun()
+        if "draft_before" not in st.session_state:
+            st.session_state.draft_before = None
+        if "draft_after" not in st.session_state:
+            st.session_state.draft_after = None
+
+        if src_mode == "Kamera HP / Webcam":
+            cam_photo = st.camera_input(f"Ambil Foto {photo_slot}")
+            if cam_photo is not None:
+                b64 = image_bytes_to_b64(cam_photo.getvalue())
+                if photo_slot == "Before":
+                    st.session_state.draft_before = b64
+                else:
+                    st.session_state.draft_after = b64
         else:
-            st.write("Belum ada foto Before.")
-    with pv2:
-        st.caption("Preview Foto After")
-        if st.session_state.draft_after:
-            st.image(b64_to_bytes(st.session_state.draft_after), use_container_width=True)
-            if st.button("Hapus Foto After"):
-                st.session_state.draft_after = None
-                st.rerun()
-        else:
-            st.write("Belum ada foto After.")
+            up_photo = st.file_uploader(
+                f"Upload Foto {photo_slot}",
+                type=["jpg", "jpeg", "png", "webp"],
+                key=f"uploader_{photo_slot}",
+            )
+            if up_photo is not None:
+                b64 = image_bytes_to_b64(up_photo.getvalue())
+                if photo_slot == "Before":
+                    st.session_state.draft_before = b64
+                else:
+                    st.session_state.draft_after = b64
 
-    st.divider()
-    st.subheader("2. Tabel Formulir Input Temuan")
-    with st.form("input_laporan_form", clear_on_submit=True):
-        nama_user = st.selectbox("Nama User", personnel_opts)
-        tanggal = st.date_input("Tanggal", value=date.today())
-
-        tpl_desc = st.selectbox(
-            "Template Deskripsi Cepat (Opsional)",
-            [""] + DESKRIPSI_TEMPLATES,
-            format_func=lambda x: "-- Pilih template (opsional) --" if x == "" else x,
-        )
-        deskripsi = st.text_area("Deskripsi Temuan", placeholder="Jelaskan temuan lapangan secara jelas...")
-
-        kategori = st.selectbox("Kategori", KATEGORI_OPTIONS)
-        lokasi = st.selectbox("Lokasi", LOKASI_OPTIONS)
-        lokasi_deskripsi = st.text_input(
-            "Deskripsi Lokasi (Manual)",
-            placeholder="Misal: Ruang pompa No. 3, jalur inspeksi clarifier...",
-        )
-
-        status = st.selectbox("Status", STATUS_OPTIONS)
-        pic = st.selectbox("PIC", PIC_OPTIONS)
-        tanggal_rencana = st.date_input("Tanggal Rencana", value=None)
-        due_date = st.date_input("Due Date (Bebas diisi kapan saja)", value=None)
-
-        tpl_ket = st.selectbox(
-            "Template Keterangan Cepat (Opsional)",
-            [""] + KETERANGAN_TEMPLATES,
-            format_func=lambda x: "-- Pilih keterangan (opsional) --" if x == "" else x,
-        )
-        keterangan = st.text_input("Keterangan", placeholder="Catatan tambahan bila diperlukan...")
-
-        submit = st.form_submit_button("Simpan Laporan Temuan", type="primary", use_container_width=True)
-        if submit:
-            final_desc = deskripsi.strip() or tpl_desc.strip()
-            final_ket = keterangan.strip() or tpl_ket.strip()
-            if not final_desc:
-                st.error("Mohon isi Deskripsi Temuan terlebih dahulu.")
+        pv1, pv2 = st.columns(2)
+        with pv1:
+            st.caption("Preview Foto Before")
+            if st.session_state.draft_before:
+                st.image(b64_to_bytes(st.session_state.draft_before), use_container_width=True)
+                if st.button("Hapus Foto Before"):
+                    st.session_state.draft_before = None
+                    st.rerun()
             else:
-                new_report = {
-                    "id": f"hse-{uuid.uuid4().hex[:10]}",
-                    "uploaded_at": datetime.now().isoformat(timespec="seconds"),
-                    "nama_user": nama_user,
-                    "tanggal": tanggal.isoformat(),
-                    "deskripsi": final_desc,
-                    "kategori": kategori,
-                    "lokasi": lokasi,
-                    "lokasi_deskripsi": lokasi_deskripsi.strip(),
-                    "foto_before_b64": st.session_state.draft_before,
-                    "foto_after_b64": st.session_state.draft_after,
-                    "status": status,
-                    "pic": pic,
-                    "tanggal_rencana": tanggal_rencana.isoformat() if tanggal_rencana else "",
-                    "due_date": due_date.isoformat() if due_date else "",
-                    "keterangan": final_ket,
-                }
-                upsert_report_data(new_report)
-                st.session_state.draft_before = None
-                st.session_state.draft_after = None
-                st.success("Laporan temuan berhasil disimpan!")
-                st.rerun()
+                st.info("Belum ada foto Before.")
+        with pv2:
+            st.caption("Preview Foto After")
+            if st.session_state.draft_after:
+                st.image(b64_to_bytes(st.session_state.draft_after), use_container_width=True)
+                if st.button("Hapus Foto After"):
+                    st.session_state.draft_after = None
+                    st.rerun()
+            else:
+                st.info("Belum ada foto After.")
 
-    st.divider()
-    st.subheader("3. Download Laporan (Excel)")
-    if st.session_state.reports:
-        excel_bytes = build_excel_bytes(st.session_state.reports)
-        st.download_button(
-            label=f"Download Laporan Excel (.xlsx) — {len(st.session_state.reports)} data",
-            data=excel_bytes,
-            file_name=f"Laporan_HSE_RealTime_{date.today().isoformat()}.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            type="primary",
+    # Langkah 2: Formulir Temuan
+    with st.container(border=True):
+        render_section_heading(
+            "2. Tabel Formulir Input Temuan",
+            "Lengkapi informasi pelapor, lokasi, kategori, PIC, dan jadwal tindak lanjut",
+            "clipboard",
+            "#ECFDF5",
+            "#059669",
         )
-    else:
-        st.caption("Belum ada laporan untuk diunduh.")
+        with st.form("input_laporan_form", clear_on_submit=True):
+            fc1, fc2 = st.columns(2)
+            nama_user = fc1.selectbox("Nama User", personnel_opts)
+            tanggal = fc2.date_input("Tanggal", value=date.today())
+
+            tpl_desc = st.selectbox(
+                "Template Deskripsi Cepat (Opsional)",
+                [""] + DESKRIPSI_TEMPLATES,
+                format_func=lambda x: "-- Pilih template (opsional) --" if x == "" else x,
+            )
+            deskripsi = st.text_area("Deskripsi Temuan", placeholder="Jelaskan temuan lapangan secara jelas...")
+
+            fc3, fc4 = st.columns(2)
+            kategori = fc3.selectbox("Kategori", KATEGORI_OPTIONS)
+            lokasi = fc4.selectbox("Lokasi", LOKASI_OPTIONS)
+            lokasi_deskripsi = st.text_input(
+                "Deskripsi Lokasi (Manual)",
+                placeholder="Misal: Ruang pompa No. 3, jalur inspeksi clarifier...",
+            )
+
+            fc5, fc6, fc7, fc8 = st.columns(4)
+            status = fc5.selectbox("Status", STATUS_OPTIONS)
+            pic = fc6.selectbox("PIC", PIC_OPTIONS)
+            tanggal_rencana = fc7.date_input("Tanggal Rencana", value=None)
+            due_date = fc8.date_input("Due Date", value=None)
+
+            tpl_ket = st.selectbox(
+                "Template Keterangan Cepat (Opsional)",
+                [""] + KETERANGAN_TEMPLATES,
+                format_func=lambda x: "-- Pilih keterangan (opsional) --" if x == "" else x,
+            )
+            keterangan = st.text_input("Keterangan", placeholder="Catatan tambahan bila diperlukan...")
+
+            submit = st.form_submit_button("Simpan Laporan Temuan", type="primary", use_container_width=True)
+            if submit:
+                final_desc = deskripsi.strip() or tpl_desc.strip()
+                final_ket = keterangan.strip() or tpl_ket.strip()
+                if not final_desc:
+                    st.error("Mohon isi Deskripsi Temuan terlebih dahulu.")
+                else:
+                    new_report = {
+                        "id": f"hse-{uuid.uuid4().hex[:10]}",
+                        "uploaded_at": datetime.now().isoformat(timespec="seconds"),
+                        "nama_user": nama_user,
+                        "tanggal": tanggal.isoformat(),
+                        "deskripsi": final_desc,
+                        "kategori": kategori,
+                        "lokasi": lokasi,
+                        "lokasi_deskripsi": lokasi_deskripsi.strip(),
+                        "foto_before_b64": st.session_state.draft_before,
+                        "foto_after_b64": st.session_state.draft_after,
+                        "status": status,
+                        "pic": pic,
+                        "tanggal_rencana": tanggal_rencana.isoformat() if tanggal_rencana else "",
+                        "due_date": due_date.isoformat() if due_date else "",
+                        "keterangan": final_ket,
+                    }
+                    upsert_report_data(new_report)
+                    st.session_state.draft_before = None
+                    st.session_state.draft_after = None
+                    st.success("Laporan temuan berhasil disimpan!")
+                    st.rerun()
+
+    # Langkah 3: Ekspor Excel
+    with st.container(border=True):
+        render_section_heading(
+            "3. Download Laporan (Excel)",
+            "File .xlsx lengkap dengan foto Before/After terpusat dan rumus % Pemenuhan otomatis",
+            "file_sheet",
+            "#FEF3C7",
+            "#D97706",
+        )
+        if st.session_state.reports:
+            excel_bytes = build_excel_bytes(st.session_state.reports)
+            st.download_button(
+                label=f"Download Laporan Excel (.xlsx) — {len(st.session_state.reports)} data",
+                data=excel_bytes,
+                file_name=f"Laporan_HSE_RealTime_{date.today().isoformat()}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+            )
+        else:
+            st.caption("Belum ada laporan untuk diunduh.")
 
 
 # ---------------------------------------------------------------------------
 # Halaman Istilah - Istilah HSE
 # ---------------------------------------------------------------------------
 def render_glossary() -> None:
-    render_brand_header("Istilah - Istilah HSE", size=40)
-    st.subheader("Daftar Kode & Pengertian Temuan HSE")
-    st.table(pd.DataFrame(HSE_GLOSSARY))
-
-    st.subheader("Daftar Unit PIC (Penanggung Jawab)")
-    pic_df = pd.DataFrame(
-        [{"PIC": p, "Keterangan": PIC_DESCRIPTIONS[p]} for p in PIC_OPTIONS]
+    render_hero_banner(
+        "Istilah - Istilah HSE",
+        "Panduan visual kode temuan K3, unit penanggung jawab (PIC), dan cakupan area",
+        "book_open",
+        "linear-gradient(135deg, #312E81 0%, #0F766E 65%, #059669 100%)",
     )
-    st.table(pic_df)
+
+    render_section_heading(
+        "Daftar Kode & Pengertian Temuan HSE",
+        "Referensi cepat klasifikasi kondisi, tindakan, kebersihan, dan temuan lainnya",
+        "shield",
+        "#EEF2FF",
+        "#4F46E5",
+    )
+
+    gls_styles = {
+        "UC": ("alert_triangle", "linear-gradient(135deg,#DC2626,#F97316)", "#DC2626"),
+        "UA": ("user_alert", "linear-gradient(135deg,#D97706,#EAB308)", "#B45309"),
+        "HK": ("sparkles", "linear-gradient(135deg,#059669,#10B981)", "#047857"),
+        "OTH": ("layers", "linear-gradient(135deg,#2563EB,#06B6D4)", "#1D4ED8"),
+    }
+    gls_html = '<div class="gls-grid">'
+    for item in HSE_GLOSSARY:
+        icon_name, bg, code_col = gls_styles.get(item["Kode"], ("shield", "#2563EB", "#2563EB"))
+        gls_html += (
+            f'<div class="gls-card">'
+            f'  <div class="gls-ico" style="background:{bg};">{svg_icon(icon_name,"#FFFFFF",22)}</div>'
+            f'  <div>'
+            f'    <div class="gls-code" style="color:{code_col};">KODE {html.escape(item["Kode"])}</div>'
+            f'    <div class="gls-name">{html.escape(item["Kepanjangan"])}</div>'
+            f'    <div class="gls-desc">{html.escape(item["Pengertian"])}</div>'
+            f'  </div>'
+            f'</div>'
+        )
+    gls_html += "</div>"
+    st.markdown(gls_html, unsafe_allow_html=True)
+
+    render_section_heading(
+        "Daftar Unit PIC (Penanggung Jawab)",
+        "Pembagian tugas tindak lanjut sesuai fungsi kerja masing-masing unit",
+        "users",
+        "#ECFDF5",
+        "#059669",
+    )
+
+    pic_styles = {
+        "HSE": ("shield", "linear-gradient(135deg,#059669,#10B981)"),
+        "MTC": ("wrench", "linear-gradient(135deg,#2563EB,#3B82F6)"),
+        "Produksi": ("factory", "linear-gradient(135deg,#D97706,#F59E0B)"),
+        "Laboratorium": ("flask", "linear-gradient(135deg,#7C3AED,#A855F7)"),
+        "Logistik": ("truck", "linear-gradient(135deg,#0891B2,#06B6D4)"),
+        "HOSS": ("users", "linear-gradient(135deg,#E11D48,#F43F5E)"),
+    }
+    pic_html = '<div class="pic-grid">'
+    for p in PIC_OPTIONS:
+        ico, bg = pic_styles.get(p, ("shield", "#059669"))
+        pic_html += (
+            f'<div class="pic-card">'
+            f'  <div class="pic-head">'
+            f'    <div class="pic-ico" style="background:{bg};">{svg_icon(ico,"#FFFFFF",17)}</div>'
+            f'    <div class="pic-title">{html.escape(p)}</div>'
+            f'  </div>'
+            f'  <div class="pic-desc">{html.escape(PIC_DESCRIPTIONS[p])}</div>'
+            f'</div>'
+        )
+    pic_html += "</div>"
+    st.markdown(pic_html, unsafe_allow_html=True)
+
+    render_section_heading(
+        "Cakupan Area & Aturan % Pemenuhan",
+        "Wilayah operasional yang dipantau dalam pelaporan K3",
+        "map_pin",
+        "#FEF3C7",
+        "#D97706",
+    )
+    st.markdown(
+        f"""
+        <div class="area-grid">
+            <div class="area-card" style="background:linear-gradient(135deg,#0E7490,#2563EB);">
+                <div class="area-title">{svg_icon("droplets","#FFFFFF",19)}<span>WTP (Water Treatment Plant)</span></div>
+                <div class="area-desc">Mencakup bak sedimentasi/clarifier, filtrasi, dosing bahan kimia, ruang pompa distribusi, laboratorium, serta jalur inspeksi proyek.</div>
+            </div>
+            <div class="area-card" style="background:linear-gradient(135deg,#065F46,#0D9488);">
+                <div class="area-title">{svg_icon("calendar","#FFFFFF",19)}<span>Intake &amp; Perhitungan Pemenuhan</span></div>
+                <div class="area-desc">Area pengambilan air baku, rumah pompa intake, screening, dan panel kelistrikan. Pada file Excel, % Pemenuhan dihitung otomatis dari jumlah status Close dibagi Total Temuan.</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def render_footer() -> None:
     st.markdown(
         """
-        <div style="text-align:center;font-size:12px;color:#6B7C74;margin-top:8px;margin-bottom:12px;padding-top:8px;border-top:1px solid #E6ECE9;">
+        <div style="text-align:center;font-size:12px;color:#64748B;margin-top:18px;margin-bottom:10px;padding-top:12px;border-top:1px solid #E2E8F0;">
             Copyright &copy; 2026 Dashboard HSE Real Time | All Rights Reserved.
         </div>
         """,
@@ -1388,15 +2111,28 @@ def main() -> None:
         return
 
     user = st.session_state.current_user
+    initials = "".join(part[0].upper() for part in user["full_name"].split()[:2]) or "U"
     with st.sidebar:
         render_brand_header("WTP & Intake", size=34, dark_text=False)
+        st.markdown('<div class="sb-menu-label">Menu Utama</div>', unsafe_allow_html=True)
         menu = st.radio(
             "Menu Utama",
             ["Home", "Input Laporan", "Istilah - Istilah HSE"],
             label_visibility="collapsed",
         )
         st.divider()
-        st.caption(f"Masuk sebagai: **{user['full_name']}**  \n{user['role']} (@{user['username']})")
+        st.markdown(
+            f"""
+            <div class="sb-profile-card">
+                <div class="sb-avatar">{html.escape(initials)}</div>
+                <div>
+                    <div class="sb-name">{html.escape(user['full_name'])}</div>
+                    <div class="sb-role">{html.escape(user['role'])} · @{html.escape(user['username'])}</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         if st.button("Logout", use_container_width=True):
             st.session_state.current_user = None
             st.rerun()

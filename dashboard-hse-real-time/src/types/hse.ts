@@ -29,12 +29,14 @@ export const PHOTO_SLOT_OPTIONS = ['Before', 'After'] as const;
 export type PhotoSlotOption = (typeof PHOTO_SLOT_OPTIONS)[number];
 
 export const DEFAULT_PERSONNEL: string[] = [
-  'Agus Taufik',
-  'Budi Santoso',
-  'Siti Rahma',
-  'Dedi Kurniawan',
-  'Rina Wijaya',
-  'Hendra Saputra',
+  'Indra Hisashi',
+  'Mulyono',
+  'Abdul Hofar',
+  'Meita Utari',
+  'Abdul Chalik',
+  'Arman Yusup',
+  'Muhammad Yusuf Bachtiar',
+  'Agus Taufik Hidayat',
 ];
 
 export const DESKRIPSI_TEMPLATES: string[] = [

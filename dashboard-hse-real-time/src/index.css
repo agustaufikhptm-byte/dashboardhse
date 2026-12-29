@@ -10,8 +10,8 @@
   --color-pine-950: #0e1c17;
   --color-pine-900: #142720;
   --color-pine-800: #1e362c;
-  --color-canvas: #f6f8f7;
-  --color-line: #dfe5e1;
+  --color-canvas: #f1f5f9;
+  --color-line: #e2e8f0;
 }
 
 :root {
@@ -20,8 +20,8 @@
 
 body {
   font-family: var(--font-sans);
-  background-color: var(--color-canvas);
-  color: #14231d;
+  background: linear-gradient(180deg, #eff6f5 0%, #f1f5f9 60%, #f8fafc 100%);
+  color: #0f172a;
 }
 
 .tabular-nums {
