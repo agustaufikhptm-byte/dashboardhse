@@ -7,13 +7,18 @@ Siap diunggah ke GitHub dan di-deploy gratis di Streamlit Community Cloud (share
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import io
 import json
 import math
+import os
+import secrets
 import uuid
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import openpyxl
 from openpyxl.drawing.image import Image as XLImage
@@ -24,6 +29,7 @@ from openpyxl.utils import get_column_letter
 import pandas as pd
 from PIL import Image
 import plotly.graph_objects as go
+import requests
 import streamlit as st
 
 # ---------------------------------------------------------------------------
@@ -256,8 +262,125 @@ def render_brand_header(subtitle: str = "", size: int = 44, dark_text: bool = Tr
 
 
 # ---------------------------------------------------------------------------
-# Utilitas Penyimpanan Lokal JSON
+# Keamanan Password & Utilitas Penyimpanan (Supabase + Fallback JSON Lokal)
 # ---------------------------------------------------------------------------
+def hash_password(plain: str) -> str:
+    salt = secrets.token_hex(16)
+    dk = hashlib.scrypt(
+        plain.encode("utf-8"),
+        salt=bytes.fromhex(salt),
+        n=16384,
+        r=8,
+        p=1,
+    )
+    return f"scrypt${salt}${dk.hex()}"
+
+
+def verify_password(plain: str, account: dict[str, Any]) -> bool:
+    stored_hash = account.get("password_hash")
+    if isinstance(stored_hash, str) and stored_hash.startswith("scrypt$"):
+        parts = stored_hash.split("$")
+        if len(parts) != 3:
+            return False
+        _, salt_hex, expected_hex = parts
+        try:
+            dk = hashlib.scrypt(
+                plain.encode("utf-8"),
+                salt=bytes.fromhex(salt_hex),
+                n=16384,
+                r=8,
+                p=1,
+            )
+            return hmac.compare_digest(dk.hex(), expected_hex)
+        except ValueError:
+            return False
+    # Kompatibilitas untuk data JSON lokal lama sebelum migrasi ke Supabase
+    legacy = account.get("password")
+    if isinstance(legacy, str):
+        return hmac.compare_digest(plain, legacy)
+    return False
+
+
+def sanitize_account(account: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "username": account["username"],
+        "full_name": account["full_name"],
+        "role": account["role"],
+    }
+
+
+def _normalize_supabase_url(raw_url: str) -> str:
+    cleaned = raw_url.strip().rstrip("/")
+    for suffix in ("/rest/v1", "/rest"):
+        if cleaned.endswith(suffix):
+            cleaned = cleaned[: -len(suffix)].rstrip("/")
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in ("https", "http") or not parsed.netloc:
+        return ""
+    if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1"):
+        return ""
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def get_supabase_config() -> tuple[str, str] | None:
+    raw_url = ""
+    raw_key = ""
+    try:
+        raw_url = str(st.secrets.get("SUPABASE_URL", "")).strip()
+        raw_key = str(st.secrets.get("SUPABASE_KEY", "")).strip()
+    except Exception:
+        pass
+    if not raw_url:
+        raw_url = os.environ.get("SUPABASE_URL", "").strip()
+    if not raw_key:
+        raw_key = os.environ.get("SUPABASE_KEY", "").strip()
+    base_url = _normalize_supabase_url(raw_url)
+    if not base_url or not raw_key:
+        return None
+    return base_url, raw_key
+
+
+def _sb_headers(key: str, extra: dict[str, str] | None = None) -> dict[str, str]:
+    headers = {
+        "apikey": key,
+        "Content-Type": "application/json",
+    }
+    # Legacy JWT keys (anon/service_role) memakai Authorization Bearer;
+    # sb_secret_/sb_publishable_ dikirim lewat header apikey saja.
+    if key.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {key}"
+    if extra:
+        headers.update(extra)
+    return headers
+
+
+def _sb_request(
+    method: str,
+    table: str,
+    params: dict[str, str] | None = None,
+    payload: Any = None,
+    prefer: str | None = None,
+) -> Any:
+    cfg = get_supabase_config()
+    if not cfg:
+        return None
+    base_url, key = cfg
+    url = f"{base_url}/rest/v1/{table}"
+    extra = {"Prefer": prefer} if prefer else None
+    resp = requests.request(
+        method=method,
+        url=url,
+        headers=_sb_headers(key, extra),
+        params=params,
+        json=payload,
+        timeout=15,
+    )
+    resp.raise_for_status()
+    if resp.text.strip():
+        return resp.json()
+    return None
+
+
 def load_json(path: Path, default: Any) -> Any:
     if not path.exists():
         path.write_text(json.dumps(default, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -270,6 +393,125 @@ def load_json(path: Path, default: Any) -> Any:
 
 def save_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _default_accounts_hashed() -> list[dict[str, Any]]:
+    return [
+        {
+            "username": a["username"],
+            "password_hash": hash_password(a["password"]),
+            "full_name": a["full_name"],
+            "role": a["role"],
+        }
+        for a in DEFAULT_ACCOUNTS
+    ]
+
+
+def load_reports_data() -> list[dict[str, Any]]:
+    if get_supabase_config():
+        rows = _sb_request(
+            "GET",
+            "hse_reports",
+            params={"select": "*", "order": "uploaded_at.asc"},
+        )
+        if not rows:
+            _sb_request(
+                "POST",
+                "hse_reports",
+                payload=INITIAL_REPORTS,
+                prefer="resolution=ignore-duplicates",
+            )
+            return json.loads(json.dumps(INITIAL_REPORTS))
+        return rows
+    return load_json(REPORTS_FILE, INITIAL_REPORTS)
+
+
+def upsert_report_data(report: dict[str, Any]) -> None:
+    if get_supabase_config():
+        _sb_request(
+            "POST",
+            "hse_reports",
+            params={"on_conflict": "id"},
+            payload=report,
+            prefer="resolution=merge-duplicates",
+        )
+    else:
+        existing = st.session_state.reports
+        idx = next((i for i, r in enumerate(existing) if r["id"] == report["id"]), None)
+        if idx is None:
+            existing.append(report)
+        else:
+            existing[idx] = report
+        save_json(REPORTS_FILE, existing)
+
+
+def delete_report_data(report_id: str) -> None:
+    if get_supabase_config():
+        _sb_request("DELETE", "hse_reports", params={"id": f"eq.{report_id}"})
+    else:
+        st.session_state.reports = [r for r in st.session_state.reports if r["id"] != report_id]
+        save_json(REPORTS_FILE, st.session_state.reports)
+
+
+def load_accounts_data() -> list[dict[str, Any]]:
+    if get_supabase_config():
+        rows = _sb_request("GET", "hse_accounts", params={"select": "*"})
+        if not rows:
+            seeded = _default_accounts_hashed()
+            _sb_request(
+                "POST",
+                "hse_accounts",
+                params={"on_conflict": "username"},
+                payload=seeded,
+                prefer="resolution=ignore-duplicates",
+            )
+            return seeded
+        return rows
+    return load_json(ACCOUNTS_FILE, _default_accounts_hashed())
+
+
+def save_account_data(account: dict[str, Any]) -> None:
+    if get_supabase_config():
+        _sb_request(
+            "POST",
+            "hse_accounts",
+            payload=account,
+        )
+    else:
+        st.session_state.accounts.append(account)
+        save_json(ACCOUNTS_FILE, st.session_state.accounts)
+
+
+def load_personnel_data() -> list[str]:
+    if get_supabase_config():
+        rows = _sb_request("GET", "hse_personnel", params={"select": "name"})
+        if not rows:
+            _sb_request(
+                "POST",
+                "hse_personnel",
+                payload=[{"name": n} for n in DEFAULT_PERSONNEL],
+                prefer="resolution=ignore-duplicates",
+            )
+            return list(DEFAULT_PERSONNEL)
+        return [r["name"] for r in rows if r.get("name")]
+    return load_json(PERSONNEL_FILE, DEFAULT_PERSONNEL)
+
+
+def add_personnel_data(name: str) -> None:
+    cleaned = name.strip()
+    if not cleaned:
+        return
+    if get_supabase_config():
+        _sb_request(
+            "POST",
+            "hse_personnel",
+            payload={"name": cleaned},
+            prefer="resolution=ignore-duplicates",
+        )
+    else:
+        if cleaned not in st.session_state.personnel:
+            st.session_state.personnel.insert(0, cleaned)
+            save_json(PERSONNEL_FILE, st.session_state.personnel)
 
 
 def sort_reports(reports: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -573,14 +815,28 @@ def build_excel_bytes(reports: list[dict[str, Any]]) -> bytes:
 # Inisialisasi Session State
 # ---------------------------------------------------------------------------
 def init_state() -> None:
-    if "accounts" not in st.session_state:
-        st.session_state.accounts = load_json(ACCOUNTS_FILE, DEFAULT_ACCOUNTS)
-    if "personnel" not in st.session_state:
-        st.session_state.personnel = load_json(PERSONNEL_FILE, DEFAULT_PERSONNEL)
-    if "reports" not in st.session_state:
-        st.session_state.reports = load_json(REPORTS_FILE, INITIAL_REPORTS)
     if "current_user" not in st.session_state:
         st.session_state.current_user = None
+    try:
+        if get_supabase_config():
+            st.session_state.accounts = load_accounts_data()
+            st.session_state.personnel = load_personnel_data()
+            st.session_state.reports = load_reports_data()
+        else:
+            if "accounts" not in st.session_state:
+                st.session_state.accounts = load_accounts_data()
+            if "personnel" not in st.session_state:
+                st.session_state.personnel = load_personnel_data()
+            if "reports" not in st.session_state:
+                st.session_state.reports = load_reports_data()
+    except Exception as exc:
+        st.error(f"Gagal terhubung ke database Supabase: {exc}")
+        if "accounts" not in st.session_state:
+            st.session_state.accounts = load_json(ACCOUNTS_FILE, _default_accounts_hashed())
+        if "personnel" not in st.session_state:
+            st.session_state.personnel = load_json(PERSONNEL_FILE, DEFAULT_PERSONNEL)
+        if "reports" not in st.session_state:
+            st.session_state.reports = load_json(REPORTS_FILE, INITIAL_REPORTS)
 
 
 # ---------------------------------------------------------------------------
@@ -604,32 +860,32 @@ def inject_styles() -> None:
             padding: 14px 16px;
         }
         button[kind="primary"],
-      button[kind="primaryFormSubmit"],
-      button[data-testid="stBaseButton-primary"],
-      button[data-testid="stBaseButton-primaryFormSubmit"],
-      button[data-testid="baseButton-primary"],
-      button[data-testid="baseButton-primaryFormSubmit"] {
-          background-color: #2563EB !important;   /* <-- WARNA TOMBOL: BIRU */
-          border-color: #2563EB !important;
-          color: #FFFFFF !important;              /* <-- WARNA TULISAN: PUTIH */
-      }
-      button[kind="primary"]:hover,
-      button[kind="primaryFormSubmit"]:hover,
-      button[data-testid="stBaseButton-primary"]:hover,
-      button[data-testid="stBaseButton-primaryFormSubmit"]:hover,
-      button[data-testid="baseButton-primary"]:hover,
-      button[data-testid="baseButton-primaryFormSubmit"]:hover {
-          background-color: #1D4ED8 !important;   /* <-- BIRU TUA SAAT DISOROT */
-          border-color: #1D4ED8 !important;
-          color: #FFFFFF !important;
-      }
-      button[kind="primary"] p,
-      button[kind="primaryFormSubmit"] p,
-      button[data-testid="stBaseButton-primary"] p,
-      button[data-testid="stBaseButton-primaryFormSubmit"] p {
-          color: #FFFFFF !important;
-      }
-      input[aria-label="Username"],
+        button[kind="primaryFormSubmit"],
+        button[data-testid="stBaseButton-primary"],
+        button[data-testid="stBaseButton-primaryFormSubmit"],
+        button[data-testid="baseButton-primary"],
+        button[data-testid="baseButton-primaryFormSubmit"] {
+            background-color: #2563EB !important;
+            border-color: #2563EB !important;
+            color: #FFFFFF !important;
+        }
+        button[kind="primary"]:hover,
+        button[kind="primaryFormSubmit"]:hover,
+        button[data-testid="stBaseButton-primary"]:hover,
+        button[data-testid="stBaseButton-primaryFormSubmit"]:hover,
+        button[data-testid="baseButton-primary"]:hover,
+        button[data-testid="baseButton-primaryFormSubmit"]:hover {
+            background-color: #1D4ED8 !important;
+            border-color: #1D4ED8 !important;
+            color: #FFFFFF !important;
+        }
+        button[kind="primary"] p,
+        button[kind="primaryFormSubmit"] p,
+        button[data-testid="stBaseButton-primary"] p,
+        button[data-testid="stBaseButton-primaryFormSubmit"] p {
+            color: #FFFFFF !important;
+        }
+        input[aria-label="Username"],
         input[placeholder="Masukkan username"],
         input[aria-label="Nama Lengkap"],
         input[placeholder="Contoh: Hendra Saputra"],
@@ -639,6 +895,56 @@ def inject_styles() -> None:
             background-position: right 12px center !important;
             background-size: 18px 18px !important;
             padding-right: 40px !important;
+        }
+        section[data-testid="stSidebar"] .stRadio label p {
+            color: #FFFFFF !important;
+            display: flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            margin: 0 !important;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(1) p::before,
+        section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(2) p::before,
+        section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(3) p::before,
+        section[data-testid="stSidebar"] button p::before {
+            content: "";
+            display: inline-block;
+            width: 17px;
+            height: 17px;
+            flex-shrink: 0;
+            background-repeat: no-repeat;
+            background-size: contain;
+            background-position: center;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(1) p::before {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3Cpolyline points='9 22 9 12 15 12 15 22'/%3E%3C/svg%3E");
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(2) p::before {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpolyline points='14 2 14 8 20 8'/%3E%3Cline x1='16' y1='13' x2='8' y2='13'/%3E%3Cline x1='16' y1='17' x2='8' y2='17'/%3E%3Cpolyline points='10 9 9 9 8 9'/%3E%3C/svg%3E");
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(3) p::before {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z'/%3E%3Cpath d='M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z'/%3E%3C/svg%3E");
+        }
+        section[data-testid="stSidebar"] button {
+            background-color: #000000 !important;
+            border: 1px solid #3F3F46 !important;
+            color: #FFFFFF !important;
+        }
+        section[data-testid="stSidebar"] button:hover {
+            background-color: #262626 !important;
+            border-color: #FFFFFF !important;
+            color: #FFFFFF !important;
+        }
+        section[data-testid="stSidebar"] button p {
+            color: #FFFFFF !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 8px !important;
+            margin: 0 !important;
+        }
+        section[data-testid="stSidebar"] button p::before {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/%3E%3Cpolyline points='16 17 21 12 16 7'/%3E%3Cline x1='21' y1='12' x2='9' y2='12'/%3E%3C/svg%3E");
         }
         </style>
         """,
@@ -668,24 +974,27 @@ def render_login() -> None:
                             (
                                 a
                                 for a in st.session_state.accounts
-                                if a["username"].lower() == u and a["password"] == p
+                                if a["username"].lower() == u and verify_password(p, a)
                             ),
                             None,
                         )
                         if found:
-                            st.session_state.current_user = found
+                            st.session_state.current_user = sanitize_account(found)
                             if found["full_name"] not in st.session_state.personnel:
+                                add_personnel_data(found["full_name"])
                                 st.session_state.personnel.insert(0, found["full_name"])
-                                save_json(PERSONNEL_FILE, st.session_state.personnel)
                             st.rerun()
                         else:
                             st.error("Username atau password tidak sesuai.")
+
+                st.caption("Akun contoh: `admin` / `hse2026` · `inspector` / `k3wtp` · `intake` / `k3intake`")
+
             with tab_reg:
                 with st.form("register_form"):
                     full_name = st.text_input("Nama Lengkap", placeholder="Contoh: Hendra Saputra")
                     role = st.selectbox(
                         "Jabatan / Unit",
-                        ["None", "Inspektor K3", "PIC HSE", "PIC MTC", "PIC Produksi", "PIC Laboratorium", "PIC Logistik", "PIC HOSS"],
+                        ["Inspektor K3", "PIC HSE", "PIC MTC", "PIC Produksi", "PIC Laboratorium", "PIC Logistik", "PIC HOSS"],
                     )
                     new_user = st.text_input("Username Baru")
                     new_pass = st.text_input("Password Baru", type="password")
@@ -699,23 +1008,30 @@ def render_login() -> None:
                         else:
                             acc = {
                                 "username": u,
-                                "password": new_pass.strip(),
+                                "password_hash": hash_password(new_pass.strip()),
                                 "full_name": full_name.strip(),
                                 "role": role,
                             }
-                            st.session_state.accounts.append(acc)
-                            save_json(ACCOUNTS_FILE, st.session_state.accounts)
+                            save_account_data(acc)
+                            if acc not in st.session_state.accounts:
+                                st.session_state.accounts.append(acc)
                             if acc["full_name"] not in st.session_state.personnel:
+                                add_personnel_data(acc["full_name"])
                                 st.session_state.personnel.insert(0, acc["full_name"])
-                                save_json(PERSONNEL_FILE, st.session_state.personnel)
-                            st.session_state.current_user = acc
+                            st.session_state.current_user = sanitize_account(acc)
                             st.rerun()
+
 
 # ---------------------------------------------------------------------------
 # Halaman Home
 # ---------------------------------------------------------------------------
 def render_home() -> None:
-    render_brand_header("Home — Data Temuan HSE Real Time", size=40)
+    hdr_col, btn_col = st.columns([4, 1])
+    with hdr_col:
+        render_brand_header("Home — Data Temuan HSE Real Time", size=40)
+    with btn_col:
+        if st.button("Muat Ulang Data", use_container_width=True):
+            st.rerun()
     reports = sort_reports(st.session_state.reports)
 
     total = len(reports)
@@ -870,13 +1186,12 @@ def render_home() -> None:
             sel["keterangan"] = up_ket.strip()
             if up_after_file is not None:
                 sel["foto_after_b64"] = image_bytes_to_b64(up_after_file.getvalue())
-            save_json(REPORTS_FILE, st.session_state.reports)
+            upsert_report_data(sel)
             st.success("Perubahan laporan berhasil disimpan.")
             st.rerun()
 
         if b2.button("Hapus Laporan", use_container_width=True):
-            st.session_state.reports = [r for r in st.session_state.reports if r["id"] != sel["id"]]
-            save_json(REPORTS_FILE, st.session_state.reports)
+            delete_report_data(sel["id"])
             st.success("Laporan telah dihapus.")
             st.rerun()
 
@@ -895,8 +1210,8 @@ def render_input() -> None:
         if add_col2.button("Tambah Nama", use_container_width=True):
             cleaned = new_person.strip()
             if cleaned and cleaned not in st.session_state.personnel:
+                add_personnel_data(cleaned)
                 st.session_state.personnel.append(cleaned)
-                save_json(PERSONNEL_FILE, st.session_state.personnel)
                 st.success(f"Nama '{cleaned}' ditambahkan ke drop-down.")
                 st.rerun()
 
@@ -1013,8 +1328,7 @@ def render_input() -> None:
                     "due_date": due_date.isoformat() if due_date else "",
                     "keterangan": final_ket,
                 }
-                st.session_state.reports.append(new_report)
-                save_json(REPORTS_FILE, st.session_state.reports)
+                upsert_report_data(new_report)
                 st.session_state.draft_before = None
                 st.session_state.draft_after = None
                 st.success("Laporan temuan berhasil disimpan!")
@@ -1050,6 +1364,17 @@ def render_glossary() -> None:
     st.table(pic_df)
 
 
+def render_footer() -> None:
+    st.markdown(
+        """
+        <div style="text-align:center;font-size:12px;color:#6B7C74;margin-top:8px;margin-bottom:12px;padding-top:8px;border-top:1px solid #E6ECE9;">
+            Copyright &copy; 2026 Dashboard HSE Real Time | All Rights Reserved.
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Main App & Sidebar Navigasi Kiri
 # ---------------------------------------------------------------------------
@@ -1059,6 +1384,7 @@ def main() -> None:
 
     if not st.session_state.current_user:
         render_login()
+        render_footer()
         return
 
     user = st.session_state.current_user
@@ -1081,6 +1407,8 @@ def main() -> None:
         render_input()
     else:
         render_glossary()
+
+    render_footer()
 
 
 if __name__ == "__main__":
