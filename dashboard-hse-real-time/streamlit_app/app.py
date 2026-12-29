@@ -251,18 +251,26 @@ def build_k3_logo_svg(size: int = 44) -> str:
 
 def render_brand_header(subtitle: str = "", size: int = 44, dark_text: bool = True) -> None:
     color = "#14231D" if dark_text else "#FFFFFF"
-    sub_color = "#55665E" if dark_text else "rgba(255,255,255,0.75)"
+    sub_color = "#55665E" if dark_text else "rgba(167,243,208,0.82)"
+    title_size = 22 if size >= 40 else 14
+    logo_box = (
+        f'<div style="flex-shrink:0;line-height:0;background:#FFFFFF;padding:5px;border-radius:12px;'
+        f'box-shadow:0 4px 12px rgba(0,0,0,0.22);">{build_k3_logo_svg(size)}</div>'
+        if not dark_text
+        else f'<div style="flex-shrink:0;line-height:0;">{build_k3_logo_svg(size)}</div>'
+    )
     sub_html = (
-        f'<div style="font-size:12px;color:{sub_color};margin-top:2px;">{subtitle}</div>'
+        f'<div style="font-size:{12 if dark_text else 11}px;color:{sub_color};margin-top:2px;">{subtitle}</div>'
         if subtitle
         else ""
     )
+    border_style = "border-bottom:1px solid rgba(255,255,255,0.10);padding-bottom:16px;margin-bottom:16px;" if not dark_text else "margin-bottom:14px;"
     st.markdown(
         f"""
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
-            <div style="flex-shrink:0;line-height:0;">{build_k3_logo_svg(size)}</div>
-            <div>
-                <div style="font-size:{22 if size >= 40 else 16}px;font-weight:700;color:{color};line-height:1.2;">
+        <div style="display:flex;align-items:center;gap:12px;{border_style}">
+            {logo_box}
+            <div style="min-width:0;">
+                <div style="font-size:{title_size}px;font-weight:700;color:{color};line-height:1.25;letter-spacing:-0.01em;">
                     Dashboard HSE Real Time
                 </div>
                 {sub_html}
@@ -837,6 +845,8 @@ def build_excel_bytes(reports: list[dict[str, Any]]) -> bytes:
 def init_state() -> None:
     if "current_user" not in st.session_state:
         st.session_state.current_user = None
+    if "active_menu" not in st.session_state:
+        st.session_state.active_menu = "Home"
     try:
         if get_supabase_config():
             st.session_state.accounts = load_accounts_data()
@@ -949,47 +959,119 @@ def inject_styles() -> None:
             max-width: 1280px !important;
         }
 
-        /* ---------------- Sidebar Modern Hijau Emerald ---------------- */
+        /* ---------------- Sidebar Modern Hijau Emerald (Identik Google AI Studio) ---------------- */
         section[data-testid="stSidebar"] {
             background: linear-gradient(180deg, #071A15 0%, #0D2B22 52%, #113830 100%) !important;
-            border-right: 1px solid rgba(255,255,255,0.08);
+            border-right: 1px solid rgba(255,255,255,0.10);
+            min-width: 268px !important;
+        }
+        section[data-testid="stSidebar"] > div:first-child {
+            padding-top: 0.4rem !important;
         }
         section[data-testid="stSidebar"] * {
             color: #F1F5F9;
         }
-        section[data-testid="stSidebar"] .stRadio > div[role="radiogroup"] {
-            gap: 6px;
+        section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+            padding-top: 0.5rem !important;
+            padding-left: 0.9rem !important;
+            padding-right: 0.9rem !important;
         }
-        section[data-testid="stSidebar"] .stRadio label {
-            padding: 11px 14px !important;
+        /* Tombol collapse sidebar (<<) tetap kecil & rapi, tidak mewarisi tombol Logout */
+        section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] button,
+        section[data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] button,
+        section[data-testid="stSidebar"] button[data-testid="baseButton-headerNoPadding"],
+        section[data-testid="stSidebar"] button[data-testid="stBaseButton-headerNoPadding"] {
+            background: rgba(255,255,255,0.06) !important;
+            border: 1px solid rgba(255,255,255,0.12) !important;
             border-radius: 10px !important;
-            transition: all 0.18s ease !important;
+            color: rgba(255,255,255,0.82) !important;
+            padding: 6px !important;
+            min-height: 32px !important;
+            width: 32px !important;
+            height: 32px !important;
+            box-shadow: none !important;
+        }
+        section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] button:hover,
+        section[data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] button:hover,
+        section[data-testid="stSidebar"] button[data-testid="baseButton-headerNoPadding"]:hover,
+        section[data-testid="stSidebar"] button[data-testid="stBaseButton-headerNoPadding"]:hover {
+            background: rgba(255,255,255,0.16) !important;
+            color: #FFFFFF !important;
+        }
+        section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] button p::before,
+        section[data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] button p::before {
+            content: none !important;
+            display: none !important;
+        }
+
+        /* Jarak antar tombol menu navigasi */
+        section[data-testid="stSidebar"] .st-key-nav_home,
+        section[data-testid="stSidebar"] .st-key-nav_input,
+        section[data-testid="stSidebar"] .st-key-nav_glossary {
+            margin-bottom: -6px !important;
+        }
+
+        /* Gaya dasar tombol menu navigasi (Home, Input Laporan, Istilah - Istilah HSE) */
+        section[data-testid="stSidebar"] .st-key-nav_home button,
+        section[data-testid="stSidebar"] .st-key-nav_input button,
+        section[data-testid="stSidebar"] .st-key-nav_glossary button {
+            width: 100% !important;
+            background: transparent !important;
             border: 1px solid transparent !important;
-            background: rgba(255,255,255,0.03) !important;
-            cursor: pointer !important;
+            border-radius: 12px !important;
+            padding: 10px 14px !important;
+            min-height: 42px !important;
+            justify-content: flex-start !important;
+            text-align: left !important;
+            color: #FFFFFF !important;
+            box-shadow: none !important;
+            transition: all 0.16s ease !important;
         }
-        section[data-testid="stSidebar"] .stRadio label:hover {
-            background: rgba(16, 185, 129, 0.18) !important;
-            border-color: rgba(52, 211, 153, 0.35) !important;
+        section[data-testid="stSidebar"] .st-key-nav_home button:hover,
+        section[data-testid="stSidebar"] .st-key-nav_input button:hover,
+        section[data-testid="stSidebar"] .st-key-nav_glossary button:hover {
+            background: rgba(16, 185, 129, 0.15) !important;
+            border-color: transparent !important;
+            color: #FFFFFF !important;
         }
-        section[data-testid="stSidebar"] .stRadio label:has(input:checked) {
-            background: linear-gradient(135deg, #059669 0%, #0EA5A4 100%) !important;
-            border-color: rgba(255,255,255,0.22) !important;
-            box-shadow: 0 6px 16px rgba(5, 150, 105, 0.35) !important;
+        section[data-testid="stSidebar"] .st-key-nav_home button:focus,
+        section[data-testid="stSidebar"] .st-key-nav_input button:focus,
+        section[data-testid="stSidebar"] .st-key-nav_glossary button:focus,
+        section[data-testid="stSidebar"] .st-key-nav_home button:focus-visible,
+        section[data-testid="stSidebar"] .st-key-nav_input button:focus-visible,
+        section[data-testid="stSidebar"] .st-key-nav_glossary button:focus-visible {
+            outline: none !important;
+            box-shadow: none !important;
         }
-        section[data-testid="stSidebar"] .stRadio label p {
+        section[data-testid="stSidebar"] .st-key-nav_home button > div,
+        section[data-testid="stSidebar"] .st-key-nav_input button > div,
+        section[data-testid="stSidebar"] .st-key-nav_glossary button > div,
+        section[data-testid="stSidebar"] .st-key-nav_home button [data-testid="stMarkdownContainer"],
+        section[data-testid="stSidebar"] .st-key-nav_input button [data-testid="stMarkdownContainer"],
+        section[data-testid="stSidebar"] .st-key-nav_glossary button [data-testid="stMarkdownContainer"] {
+            width: 100% !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: flex-start !important;
+        }
+        section[data-testid="stSidebar"] .st-key-nav_home button p,
+        section[data-testid="stSidebar"] .st-key-nav_input button p,
+        section[data-testid="stSidebar"] .st-key-nav_glossary button p {
+            width: 100% !important;
             color: #FFFFFF !important;
             font-weight: 600 !important;
             font-size: 13.5px !important;
             display: flex !important;
             align-items: center !important;
-            gap: 10px !important;
+            justify-content: flex-start !important;
+            gap: 12px !important;
             margin: 0 !important;
+            white-space: nowrap !important;
         }
-        section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(1) p::before,
-        section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(2) p::before,
-        section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(3) p::before,
-        section[data-testid="stSidebar"] button p::before {
+        section[data-testid="stSidebar"] .st-key-nav_home button p::before,
+        section[data-testid="stSidebar"] .st-key-nav_input button p::before,
+        section[data-testid="stSidebar"] .st-key-nav_glossary button p::before,
+        section[data-testid="stSidebar"] .st-key-sidebar_logout button p::before {
             content: "";
             display: inline-block;
             width: 18px;
@@ -999,39 +1081,43 @@ def inject_styles() -> None:
             background-size: contain;
             background-position: center;
         }
-        section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(1) p::before {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3Cpolyline points='9 22 9 12 15 12 15 22'/%3E%3C/svg%3E");
+        /* Ikon Lucide Home */
+        section[data-testid="stSidebar"] .st-key-nav_home button p::before {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8'/%3E%3Cpath d='M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E");
         }
-        section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(2) p::before {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpolyline points='14 2 14 8 20 8'/%3E%3Cline x1='16' y1='13' x2='8' y2='13'/%3E%3Cline x1='16' y1='17' x2='8' y2='17'/%3E%3Cpolyline points='10 9 9 9 8 9'/%3E%3C/svg%3E");
+        /* Ikon Lucide FileText (Input Laporan) */
+        section[data-testid="stSidebar"] .st-key-nav_input button p::before {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/%3E%3Cpath d='M14 2v4a2 2 0 0 0 2 2h4'/%3E%3Cpath d='M10 9H8'/%3E%3Cpath d='M16 13H8'/%3E%3Cpath d='M16 17H8'/%3E%3C/svg%3E");
         }
-        section[data-testid="stSidebar"] div[role="radiogroup"] label:nth-of-type(3) p::before {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z'/%3E%3Cpath d='M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z'/%3E%3C/svg%3E");
+        /* Ikon Lucide BookOpen (Istilah - Istilah HSE) */
+        section[data-testid="stSidebar"] .st-key-nav_glossary button p::before {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 7v14'/%3E%3Cpath d='M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z'/%3E%3C/svg%3E");
         }
+
         section[data-testid="stSidebar"] hr {
-            border-color: rgba(255,255,255,0.12) !important;
-            margin: 14px 0 !important;
+            border-color: rgba(255,255,255,0.10) !important;
+            margin: 16px 0 !important;
         }
         .sb-profile-card {
             display: flex;
             align-items: center;
             gap: 11px;
             background: rgba(255,255,255,0.08);
-            border: 1px solid rgba(255,255,255,0.12);
+            border: 1px solid rgba(255,255,255,0.10);
             border-radius: 12px;
-            padding: 12px;
-            margin-bottom: 12px;
+            padding: 10px 12px;
+            margin-bottom: 10px;
         }
         .sb-avatar {
-            width: 38px;
-            height: 38px;
-            border-radius: 10px;
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
             background: linear-gradient(135deg, #2563EB 0%, #0EA5A4 100%);
             display: flex;
             align-items: center;
             justify-content: center;
             font-weight: 700;
-            font-size: 14px;
+            font-size: 12px;
             color: #FFFFFF;
             flex-shrink: 0;
         }
@@ -1043,7 +1129,7 @@ def inject_styles() -> None:
         }
         .sb-role {
             font-size: 11px;
-            color: rgba(241,245,249,0.72);
+            color: rgba(255,255,255,0.70);
             margin-top: 2px;
         }
         .sb-menu-label {
@@ -1051,37 +1137,42 @@ def inject_styles() -> None:
             font-weight: 600;
             letter-spacing: 0.06em;
             text-transform: uppercase;
-            color: rgba(241,245,249,0.48);
-            margin: 10px 4px 6px 4px;
+            color: rgba(255,255,255,0.45);
+            margin: 4px 10px 8px 10px;
         }
 
-        /* Tombol Logout Hitam Elegan dengan Ikon Putih & Hover Merah */
-        section[data-testid="stSidebar"] button {
+        /* Tombol Logout Hitam Elegan dengan Ikon Putih & Hover Merah (khusus tombol Logout) */
+        section[data-testid="stSidebar"] .st-key-sidebar_logout button {
             background: #09090B !important;
             border: 1px solid #3F3F46 !important;
-            border-radius: 10px !important;
+            border-radius: 12px !important;
             color: #FFFFFF !important;
             font-weight: 600 !important;
             padding: 10px 14px !important;
-            transition: all 0.18s ease !important;
+            min-height: 42px !important;
+            transition: all 0.16s ease !important;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.22) !important;
         }
-        section[data-testid="stSidebar"] button:hover {
+        section[data-testid="stSidebar"] .st-key-sidebar_logout button:hover {
             background: #DC2626 !important;
             border-color: #EF4444 !important;
             color: #FFFFFF !important;
-            box-shadow: 0 6px 14px rgba(220, 38, 38, 0.35) !important;
+            box-shadow: 0 6px 16px rgba(220, 38, 38, 0.35) !important;
         }
-        section[data-testid="stSidebar"] button p {
+        section[data-testid="stSidebar"] .st-key-sidebar_logout button p {
             color: #FFFFFF !important;
             display: flex !important;
             align-items: center !important;
             justify-content: center !important;
-            gap: 8px !important;
+            gap: 9px !important;
             margin: 0 !important;
+            font-size: 13.5px !important;
             font-weight: 600 !important;
         }
-        section[data-testid="stSidebar"] button p::before {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/%3E%3Cpolyline points='16 17 21 12 16 7'/%3E%3Cline x1='21' y1='12' x2='9' y2='12'/%3E%3C/svg%3E");
+        section[data-testid="stSidebar"] .st-key-sidebar_logout button p::before {
+            width: 17px !important;
+            height: 17px !important;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='17' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/%3E%3Cpolyline points='16 17 21 12 16 7'/%3E%3Cline x1='21' x2='9' y1='12' y2='12'/%3E%3C/svg%3E");
         }
 
         /* ---------------- Tombol Utama Biru Gradien ---------------- */
@@ -2112,20 +2203,71 @@ def main() -> None:
 
     user = st.session_state.current_user
     initials = "".join(part[0].upper() for part in user["full_name"].split()[:2]) or "U"
+    active_menu = st.session_state.get("active_menu", "Home")
+    if active_menu not in ("Home", "Input Laporan", "Istilah - Istilah HSE"):
+        active_menu = "Home"
+        st.session_state.active_menu = active_menu
+
+    open_count = sum(1 for r in st.session_state.reports if r.get("status") == "Open")
+    menu_key_map = {
+        "Home": "nav_home",
+        "Input Laporan": "nav_input",
+        "Istilah - Istilah HSE": "nav_glossary",
+    }
+    active_key = menu_key_map[active_menu]
+    badge_color = "#ECFDF5" if active_menu == "Home" else "#FCD34D"
+    badge_css = (
+        f"""
+        section[data-testid="stSidebar"] .st-key-nav_home button p::after {{
+            content: "{open_count} Open";
+            margin-left: auto;
+            font-family: 'IBM Plex Mono', ui-monospace, monospace;
+            font-size: 11px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            color: {badge_color};
+        }}
+        """
+        if open_count > 0
+        else ""
+    )
+
+    st.markdown(
+        f"""
+        <style>
+        section[data-testid="stSidebar"] .st-key-{active_key} button,
+        section[data-testid="stSidebar"] .st-key-{active_key} button:hover {{
+            background: linear-gradient(90deg, #059669 0%, #0EA5A4 100%) !important;
+            border-color: rgba(255,255,255,0.14) !important;
+            color: #FFFFFF !important;
+            box-shadow: 0 10px 22px rgba(2, 44, 34, 0.42) !important;
+        }}
+        {badge_css}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
     with st.sidebar:
         render_brand_header("WTP & Intake", size=34, dark_text=False)
         st.markdown('<div class="sb-menu-label">Menu Utama</div>', unsafe_allow_html=True)
-        menu = st.radio(
-            "Menu Utama",
-            ["Home", "Input Laporan", "Istilah - Istilah HSE"],
-            label_visibility="collapsed",
-        )
+
+        if st.button("Home", key="nav_home", use_container_width=True):
+            st.session_state.active_menu = "Home"
+            st.rerun()
+        if st.button("Input Laporan", key="nav_input", use_container_width=True):
+            st.session_state.active_menu = "Input Laporan"
+            st.rerun()
+        if st.button("Istilah - Istilah HSE", key="nav_glossary", use_container_width=True):
+            st.session_state.active_menu = "Istilah - Istilah HSE"
+            st.rerun()
+
         st.divider()
         st.markdown(
             f"""
             <div class="sb-profile-card">
                 <div class="sb-avatar">{html.escape(initials)}</div>
-                <div>
+                <div style="min-width:0;">
                     <div class="sb-name">{html.escape(user['full_name'])}</div>
                     <div class="sb-role">{html.escape(user['role'])} · @{html.escape(user['username'])}</div>
                 </div>
@@ -2133,13 +2275,14 @@ def main() -> None:
             """,
             unsafe_allow_html=True,
         )
-        if st.button("Logout", use_container_width=True):
+        if st.button("Logout", key="sidebar_logout", use_container_width=True):
             st.session_state.current_user = None
+            st.session_state.active_menu = "Home"
             st.rerun()
 
-    if menu == "Home":
+    if active_menu == "Home":
         render_home()
-    elif menu == "Input Laporan":
+    elif active_menu == "Input Laporan":
         render_input()
     else:
         render_glossary()
