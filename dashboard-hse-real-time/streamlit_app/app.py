@@ -1132,11 +1132,22 @@ def inject_styles() -> None:
         header[data-testid="stHeader"] {
             background: #FFFFFF !important;
             border-bottom: 1px solid #E2E8F0 !important;
-        }
-        header[data-testid="stHeader"] *,
-        header[data-testid="stHeader"] svg {
             color: #0F172A !important;
-            fill: #0F172A !important;
+        }
+        /* Warnai hanya teks & tombol header — jangan timpa fill SVG agar ikon running (sepeda/lari) & menu tetap normal */
+        header[data-testid="stHeader"] button,
+        header[data-testid="stHeader"] a,
+        header[data-testid="stHeader"] label,
+        header[data-testid="stHeader"] span {
+            color: #0F172A !important;
+        }
+        header[data-testid="stHeader"] [data-testid="stStatusWidget"] img,
+        header[data-testid="stHeader"] [data-testid="stStatusWidget"] svg,
+        header[data-testid="stHeader"] [data-testid="stStatusWidget"] svg * {
+            background: transparent !important;
+        }
+        header[data-testid="stHeader"] [data-testid="stToolbar"] button svg {
+            background: transparent !important;
         }
         .stApp [data-testid="stWidgetLabel"] label,
         .stApp [data-testid="stWidgetLabel"] p {
@@ -1274,8 +1285,8 @@ def inject_styles() -> None:
             margin-top: 10px;
         }
         table.hse-table {
-            width: 100%;
-            min-width: 1020px;
+            width: max-content;
+            min-width: 100%;
             border-collapse: collapse;
             font-size: 12.5px;
             background: #FFFFFF;
@@ -1286,7 +1297,7 @@ def inject_styles() -> None:
             border-bottom: 1.5px solid #CBD5E1;
         }
         table.hse-table th {
-            padding: 10px 11px;
+            padding: 11px 14px;
             font-weight: 700;
             font-size: 11.5px;
             color: #334155;
@@ -1294,10 +1305,10 @@ def inject_styles() -> None:
             white-space: nowrap;
         }
         table.hse-table td {
-            padding: 10px 11px;
+            padding: 11px 14px;
             border-bottom: 1px solid #E2E8F0;
             color: #0F172A;
-            vertical-align: top;
+            vertical-align: middle;
             line-height: 1.45;
         }
         table.hse-table tbody tr:nth-child(even) {
@@ -2588,19 +2599,19 @@ def render_home() -> None:
             )
             rows_html.append(
                 f"<tr>"
-                f"<td style='text-align:center;font-weight:600;'>{no}</td>"
+                f"<td style='text-align:center;font-weight:600;white-space:nowrap;'>{no}</td>"
                 f"<td style='font-weight:600;white-space:nowrap;'>{html.escape(str(r.get('nama_user', '-')))}</td>"
                 f"<td style='white-space:nowrap;'>{html.escape(format_tgl(r.get('tanggal')))}</td>"
-                f"<td style='min-width:220px;'>{html.escape(str(r.get('deskripsi', '-')))}</td>"
-                f"<td style='text-align:center;'>{'Ada' if r.get('foto_before_b64') else '-'}</td>"
-                f"<td style='text-align:center;'>{'Ada' if r.get('foto_after_b64') else '-'}</td>"
+                f"<td style='min-width:340px;max-width:520px;white-space:normal;'>{html.escape(str(r.get('deskripsi', '-')))}</td>"
+                f"<td style='text-align:center;white-space:nowrap;'>{'Ada' if r.get('foto_before_b64') else '-'}</td>"
+                f"<td style='text-align:center;white-space:nowrap;'>{'Ada' if r.get('foto_after_b64') else '-'}</td>"
                 f"<td style='white-space:nowrap;'>{html.escape(str(r.get('kategori', '-')))}</td>"
-                f"<td>{html.escape(lok)}</td>"
-                f"<td style='text-align:center;'>{badge_html}</td>"
-                f"<td style='font-weight:600;'>{html.escape(str(r.get('pic', '-')))}</td>"
+                f"<td style='white-space:nowrap;min-width:220px;'>{html.escape(lok)}</td>"
+                f"<td style='text-align:center;white-space:nowrap;'>{badge_html}</td>"
+                f"<td style='font-weight:600;white-space:nowrap;'>{html.escape(str(r.get('pic', '-')))}</td>"
                 f"<td style='white-space:nowrap;'>{html.escape(format_tgl(r.get('tanggal_rencana')))}</td>"
                 f"<td style='white-space:nowrap;'>{html.escape(format_tgl(r.get('due_date')))}</td>"
-                f"<td style='min-width:160px;'>{html.escape(str(r.get('keterangan') or '-'))}</td>"
+                f"<td style='white-space:nowrap;min-width:200px;'>{html.escape(str(r.get('keterangan') or '-'))}</td>"
                 f"</tr>"
             )
         st.markdown(
@@ -2710,18 +2721,6 @@ def render_input() -> None:
         "linear-gradient(135deg, #1E3A8A 0%, #0284C7 55%, #059669 100%)",
     )
     current = st.session_state.current_user
-
-    with st.expander("+ Tambah Nama User Baru ke Drop-down"):
-        add_col1, add_col2 = st.columns([3, 1])
-        new_person = add_col1.text_input("Nama personil baru", label_visibility="collapsed", placeholder="Ketik nama personil...")
-        if add_col2.button("Tambah Nama", use_container_width=True):
-            cleaned = new_person.strip()
-            if cleaned and cleaned not in st.session_state.personnel:
-                add_personnel_data(cleaned)
-                st.session_state.personnel.append(cleaned)
-                st.success(f"Nama '{cleaned}' ditambahkan ke drop-down.")
-                st.rerun()
-
     personnel_opts = _order_personnel(st.session_state.personnel)
 
     # Langkah 1: Foto Before & After
@@ -2795,68 +2794,122 @@ def render_input() -> None:
             "#ECFDF5",
             "#059669",
         )
-        with st.form("input_laporan_form", clear_on_submit=True):
-            fc1, fc2 = st.columns(2)
-            nama_user = fc1.selectbox("Nama User", personnel_opts)
-            tanggal = fc2.date_input("Tanggal", value=date.today())
+        if st.session_state.pop("input_save_success", False):
+            st.success("Laporan temuan berhasil disimpan!")
+        if added_msg := st.session_state.pop("added_person_msg", ""):
+            st.success(added_msg)
 
-            tpl_desc = st.selectbox(
-                "Template Deskripsi Cepat (Opsional)",
-                [""] + DESKRIPSI_TEMPLATES,
-                format_func=lambda x: "-- Pilih template (opsional) --" if x == "" else x,
-            )
-            deskripsi = st.text_area("Deskripsi Temuan", placeholder="Jelaskan temuan lapangan secara jelas...")
+        form_v = st.session_state.get("input_form_version", 0)
+        pending_user = st.session_state.pop("pending_nama_user", None)
+        default_user_idx = (
+            personnel_opts.index(pending_user)
+            if pending_user in personnel_opts
+            else 0
+        )
 
-            fc3, fc4 = st.columns(2)
-            kategori = fc3.selectbox("Kategori", KATEGORI_OPTIONS)
-            lokasi = fc4.selectbox("Lokasi", LOKASI_OPTIONS)
-            lokasi_deskripsi = st.text_input(
-                "Deskripsi Lokasi (Manual)",
-                placeholder="Misal: Ruang pompa No. 3, jalur inspeksi clarifier...",
-            )
+        fc1, fc2 = st.columns(2)
+        nama_user = fc1.selectbox(
+            "Nama User",
+            personnel_opts,
+            index=default_user_idx,
+            key=f"inp_nama_user_{form_v}",
+        )
+        with fc1:
+            with st.expander("+ Tambah Nama User Baru ke Drop-down"):
+                new_person = st.text_input(
+                    "Nama personil baru",
+                    label_visibility="collapsed",
+                    placeholder="Ketik nama personil...",
+                    key=f"inp_new_person_{form_v}",
+                )
+                if st.button("Tambah Nama", use_container_width=True, key=f"btn_add_person_{form_v}"):
+                    cleaned = new_person.strip()
+                    if not cleaned:
+                        st.warning("Ketik nama personil terlebih dahulu.")
+                    elif cleaned in st.session_state.personnel:
+                        st.info(f"Nama '{cleaned}' sudah ada di drop-down.")
+                    else:
+                        add_personnel_data(cleaned)
+                        st.session_state.personnel.append(cleaned)
+                        st.session_state["pending_nama_user"] = cleaned
+                        st.session_state["added_person_msg"] = f"Nama '{cleaned}' ditambahkan ke drop-down."
+                        st.rerun()
 
-            fc5, fc6, fc7, fc8 = st.columns(4)
-            status = fc5.selectbox("Status", STATUS_OPTIONS)
-            pic = fc6.selectbox("PIC", PIC_OPTIONS)
-            tanggal_rencana = fc7.date_input("Tanggal Rencana", value=None)
-            due_date = fc8.date_input("Due Date", value=None)
+        tanggal = fc2.date_input("Tanggal", value=date.today(), key=f"inp_tanggal_{form_v}")
 
-            tpl_ket = st.selectbox(
-                "Template Keterangan Cepat (Opsional)",
-                [""] + KETERANGAN_TEMPLATES,
-                format_func=lambda x: "-- Pilih keterangan (opsional) --" if x == "" else x,
-            )
-            keterangan = st.text_input("Keterangan", placeholder="Catatan tambahan bila diperlukan...")
+        tpl_desc = st.selectbox(
+            "Template Deskripsi Cepat (Opsional)",
+            [""] + DESKRIPSI_TEMPLATES,
+            format_func=lambda x: "-- Pilih template (opsional) --" if x == "" else x,
+            key=f"inp_tpl_desc_{form_v}",
+        )
+        deskripsi = st.text_area(
+            "Deskripsi Temuan",
+            placeholder="Jelaskan temuan lapangan secara jelas...",
+            key=f"inp_desc_{form_v}",
+        )
 
-            submit = st.form_submit_button("Simpan Laporan Temuan", type="primary", use_container_width=True)
-            if submit:
-                final_desc = deskripsi.strip() or tpl_desc.strip()
-                final_ket = keterangan.strip() or tpl_ket.strip()
-                if not final_desc:
-                    st.error("Mohon isi Deskripsi Temuan terlebih dahulu.")
-                else:
-                    new_report = {
-                        "id": f"hse-{uuid.uuid4().hex[:10]}",
-                        "uploaded_at": datetime.now().isoformat(timespec="seconds"),
-                        "nama_user": nama_user,
-                        "tanggal": tanggal.isoformat(),
-                        "deskripsi": final_desc,
-                        "kategori": kategori,
-                        "lokasi": lokasi,
-                        "lokasi_deskripsi": lokasi_deskripsi.strip(),
-                        "foto_before_b64": st.session_state.draft_before,
-                        "foto_after_b64": st.session_state.draft_after,
-                        "status": status,
-                        "pic": pic,
-                        "tanggal_rencana": tanggal_rencana.isoformat() if tanggal_rencana else "",
-                        "due_date": due_date.isoformat() if due_date else "",
-                        "keterangan": final_ket,
-                    }
-                    upsert_report_data(new_report)
-                    st.session_state.draft_before = None
-                    st.session_state.draft_after = None
-                    st.success("Laporan temuan berhasil disimpan!")
-                    st.rerun()
+        fc3, fc4 = st.columns(2)
+        kategori = fc3.selectbox("Kategori", KATEGORI_OPTIONS, key=f"inp_kategori_{form_v}")
+        lokasi = fc4.selectbox("Lokasi", LOKASI_OPTIONS, key=f"inp_lokasi_{form_v}")
+        lokasi_deskripsi = st.text_input(
+            "Deskripsi Lokasi (Manual)",
+            placeholder="Misal: Ruang pompa No. 3, jalur inspeksi clarifier...",
+            key=f"inp_lokasi_desc_{form_v}",
+        )
+
+        fc5, fc6, fc7, fc8 = st.columns(4)
+        status = fc5.selectbox("Status", STATUS_OPTIONS, key=f"inp_status_{form_v}")
+        pic = fc6.selectbox("PIC", PIC_OPTIONS, key=f"inp_pic_{form_v}")
+        tanggal_rencana = fc7.date_input("Tanggal Rencana", value=None, key=f"inp_tgl_rencana_{form_v}")
+        due_date = fc8.date_input("Due Date", value=None, key=f"inp_due_date_{form_v}")
+
+        tpl_ket = st.selectbox(
+            "Template Keterangan Cepat (Opsional)",
+            [""] + KETERANGAN_TEMPLATES,
+            format_func=lambda x: "-- Pilih keterangan (opsional) --" if x == "" else x,
+            key=f"inp_tpl_ket_{form_v}",
+        )
+        keterangan = st.text_input(
+            "Keterangan",
+            placeholder="Catatan tambahan bila diperlukan...",
+            key=f"inp_ket_{form_v}",
+        )
+
+        if st.button(
+            "Simpan Laporan Temuan",
+            type="primary",
+            use_container_width=True,
+            key=f"btn_submit_report_{form_v}",
+        ):
+            final_desc = deskripsi.strip() or tpl_desc.strip()
+            final_ket = keterangan.strip() or tpl_ket.strip()
+            if not final_desc:
+                st.error("Mohon isi Deskripsi Temuan terlebih dahulu.")
+            else:
+                new_report = {
+                    "id": f"hse-{uuid.uuid4().hex[:10]}",
+                    "uploaded_at": datetime.now().isoformat(timespec="seconds"),
+                    "nama_user": nama_user,
+                    "tanggal": tanggal.isoformat(),
+                    "deskripsi": final_desc,
+                    "kategori": kategori,
+                    "lokasi": lokasi,
+                    "lokasi_deskripsi": lokasi_deskripsi.strip(),
+                    "foto_before_b64": st.session_state.draft_before,
+                    "foto_after_b64": st.session_state.draft_after,
+                    "status": status,
+                    "pic": pic,
+                    "tanggal_rencana": tanggal_rencana.isoformat() if tanggal_rencana else "",
+                    "due_date": due_date.isoformat() if due_date else "",
+                    "keterangan": final_ket,
+                }
+                upsert_report_data(new_report)
+                st.session_state.draft_before = None
+                st.session_state.draft_after = None
+                st.session_state["input_form_version"] = form_v + 1
+                st.session_state["input_save_success"] = True
+                st.rerun()
 
     # Langkah 3: Ekspor Excel
     with st.container(border=True):

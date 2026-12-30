@@ -506,18 +506,18 @@ export function HomeView({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1060px] text-left border-collapse">
+            <table className="w-max min-w-full text-left border-collapse">
               <thead>
-                <tr className="bg-[#F8FAF9] border-b border-[#E6ECE9] text-[11px] font-semibold text-[#55665E]">
+                <tr className="bg-[#F8FAF9] border-b border-[#E6ECE9] text-[11px] font-semibold text-[#55665E] whitespace-nowrap">
                   <th className="py-3 px-4 w-12 text-center">No</th>
-                  <th className="py-3 px-4 w-40">User &amp; Tanggal</th>
-                  <th className="py-3 px-4">Deskripsi Temuan</th>
-                  <th className="py-3 px-4 w-48">Kategori &amp; Lokasi</th>
+                  <th className="py-3 px-4 min-w-[180px]">User &amp; Tanggal</th>
+                  <th className="py-3 px-4 min-w-[320px]">Deskripsi Temuan</th>
+                  <th className="py-3 px-4 min-w-[260px]">Kategori &amp; Lokasi</th>
                   <th className="py-3 px-4 w-36 text-center">Foto (Before / After)</th>
-                  <th className="py-3 px-4 w-24">Status</th>
-                  <th className="py-3 px-4 w-24">PIC</th>
-                  <th className="py-3 px-4 w-28">Tgl Rencana</th>
-                  <th className="py-3 px-4 w-28">Due Date</th>
+                  <th className="py-3 px-4 min-w-[96px]">Status</th>
+                  <th className="py-3 px-4 min-w-[110px]">PIC</th>
+                  <th className="py-3 px-4 min-w-[125px]">Tgl Rencana</th>
+                  <th className="py-3 px-4 min-w-[125px]">Due Date</th>
                   <th className="py-3 px-4 w-24 text-right">Aksi</th>
                 </tr>
               </thead>
@@ -525,12 +525,12 @@ export function HomeView({
                 {filtered.map(({ report, orderNo }) => (
                   <tr
                     key={report.id}
-                    className="hover:bg-[#F7FAF8] transition-colors align-top"
+                    className="hover:bg-[#F7FAF8] transition-colors align-middle"
                   >
-                    <td className="py-3.5 px-4 text-center font-mono text-xs text-[#6B7C74] tabular-nums">
+                    <td className="py-3.5 px-4 text-center font-mono text-xs text-[#6B7C74] tabular-nums whitespace-nowrap">
                       {orderNo}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       <p className="font-medium text-[#14231D] leading-snug">
                         {report.namaUser}
                       </p>
@@ -538,30 +538,26 @@ export function HomeView({
                         {formatTanggalIndo(report.tanggal)}
                       </p>
                     </td>
-                    <td className="py-3.5 px-4">
-                      <p className="text-[#14231D] leading-relaxed line-clamp-2 max-w-md">
+                    <td className="py-3.5 px-4 min-w-[320px] max-w-[480px]">
+                      <p className="text-[#14231D] leading-relaxed">
                         {report.deskripsi}
                       </p>
                       {report.keterangan && (
-                        <p className="text-xs text-[#6B7C74] mt-1 line-clamp-1">
+                        <p className="text-xs text-[#6B7C74] mt-1 whitespace-nowrap">
                           Ket: {report.keterangan}
                         </p>
                       )}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 whitespace-nowrap min-w-[260px]">
                       <p className="text-xs font-medium text-[#14231D]">
                         {report.kategori}
                       </p>
                       <p className="text-xs text-[#6B7C74] mt-0.5">
                         Lokasi: {report.lokasi}
+                        {report.lokasiDeskripsi ? ` (${report.lokasiDeskripsi})` : ''}
                       </p>
-                      {report.lokasiDeskripsi && (
-                        <p className="text-[11px] text-[#6B7C74] mt-0.5 line-clamp-1">
-                          {report.lokasiDeskripsi}
-                        </p>
-                      )}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="flex items-center justify-center gap-2">
                         {report.fotoBefore ? (
                           <button
@@ -612,7 +608,7 @@ export function HomeView({
                         B · A
                       </p>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       {report.status === 'Close' ? (
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803D]">
                           <CheckCircle2 size={14} />
@@ -625,16 +621,16 @@ export function HomeView({
                         </span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-xs font-medium text-[#14231D]">
+                    <td className="py-3.5 px-4 text-xs font-medium text-[#14231D] whitespace-nowrap">
                       {report.pic}
                     </td>
-                    <td className="py-3.5 px-4 text-xs font-mono tabular-nums text-[#55665E]">
+                    <td className="py-3.5 px-4 text-xs font-mono tabular-nums text-[#55665E] whitespace-nowrap">
                       {report.tanggalRencana ? formatTanggalIndo(report.tanggalRencana) : '-'}
                     </td>
-                    <td className="py-3.5 px-4 text-xs font-mono tabular-nums text-[#55665E]">
+                    <td className="py-3.5 px-4 text-xs font-mono tabular-nums text-[#55665E] whitespace-nowrap">
                       {report.dueDate ? formatTanggalIndo(report.dueDate) : '-'}
                     </td>
-                    <td className="py-3.5 px-4 text-right">
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => onSelectReport(report, orderNo)}
