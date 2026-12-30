@@ -14,11 +14,15 @@
   --color-line: #e2e8f0;
 }
 
-:root {
-  color-scheme: light;
+:root,
+html {
+  color-scheme: light only;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
+  color-scheme: light only;
   font-family: var(--font-sans);
   background: linear-gradient(180deg, #eff6f5 0%, #f1f5f9 60%, #f8fafc 100%);
   color: #0f172a;

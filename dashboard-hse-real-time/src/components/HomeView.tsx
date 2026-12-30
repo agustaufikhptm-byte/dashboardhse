@@ -23,6 +23,10 @@ import {
   BarChart3,
   PieChart,
   ShieldCheck,
+  ChevronRight,
+  ChevronDown,
+  Camera,
+  PencilLine,
 } from 'lucide-react';
 import { K3Logo } from './K3Logo';
 import {
@@ -55,6 +59,8 @@ export function HomeView({
   const [lokasiFilter, setLokasiFilter] = useState<string>('Semua');
   const [picFilter, setPicFilter] = useState<string>('Semua');
   const [kategoriFilter, setKategoriFilter] = useState<string>('Semua');
+  const [updatePanelOpen, setUpdatePanelOpen] = useState(false);
+  const [selectedUpdateId, setSelectedUpdateId] = useState<string>('');
 
   const orderedReports = useMemo(
     () =>
@@ -142,7 +148,7 @@ export function HomeView({
             <div className="min-w-0">
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight leading-tight flex items-center gap-2">
                 <span>Home — Data Temuan HSE</span>
-                <ShieldCheck size={20} className="text-emerald-200 hidden sm:inline shrink-0" />
+                <ShieldCheck size={20} className="text-emerald-200 shrink-0" />
               </h1>
               <p className="text-xs sm:text-sm text-white/85 mt-1">
                 Ringkasan real-time seluruh laporan yang sudah diunggah di area WTP dan Intake.
@@ -150,23 +156,23 @@ export function HomeView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
               disabled={exporting || reports.length === 0}
               onClick={onExportExcel}
-              className="h-10 inline-flex items-center gap-2 px-4 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              className="h-10 inline-flex items-center gap-2 px-4 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap appearance-none"
             >
-              <FileSpreadsheet size={16} className="text-emerald-200" />
+              <FileSpreadsheet size={16} className="text-emerald-200 shrink-0" />
               <span>{exporting ? 'Menyiapkan...' : 'Download Excel'}</span>
             </button>
 
             <button
               type="button"
               onClick={onGoToInput}
-              className="h-10 inline-flex items-center gap-2 px-4 rounded-xl bg-white hover:bg-emerald-50 text-[#065F46] text-xs font-bold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+              className="h-10 inline-flex items-center gap-2 px-4 rounded-xl bg-white hover:bg-emerald-50 text-[#065F46] text-xs font-bold shadow-sm transition-colors cursor-pointer whitespace-nowrap appearance-none"
             >
-              <Plus size={16} />
+              <Plus size={16} className="shrink-0" />
               <span>Input Laporan</span>
             </button>
           </div>
@@ -354,7 +360,22 @@ export function HomeView({
       </div>
 
       {/* Uploaded Data Table Section */}
-      <div className="bg-white border border-[#DFE5E1] rounded-xl overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+        {/* Table Title Header */}
+        <div className="px-4 sm:px-5 pt-4 sm:pt-5 pb-3 border-b border-slate-100 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
+            <ClipboardList size={19} className="text-[#4F46E5]" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
+              Daftar Data Laporan Temuan Yang Sudah diupload
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Gunakan pencarian atau filter untuk menemukan temuan dengan cepat
+            </p>
+          </div>
+        </div>
+
         {/* Toolbar & Filters */}
         <div className="p-4 sm:p-5 border-b border-[#E6ECE9] space-y-3">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -630,6 +651,129 @@ export function HomeView({
           </div>
         )}
       </div>
+
+      {/* Bottom Section: Update Laporan Temuan */}
+      {orderedReports.length > 0 && (() => {
+        const activeList = filtered.length > 0 ? filtered : orderedReports;
+        const selectedEntry =
+          activeList.find(({ report }) => report.id === selectedUpdateId) || activeList[0];
+
+        return (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3 px-1">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
+                <PencilLine size={19} className="text-[#1D4ED8]" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-slate-900 leading-snug">
+                  Update Laporan Temuan
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Pilih laporan untuk melihat foto, mengubah status, memperbarui PIC, atau menghapus temuan
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl overflow-hidden border border-sky-200 shadow-md shadow-blue-900/10 bg-white">
+              <button
+                type="button"
+                onClick={() => setUpdatePanelOpen((prev) => !prev)}
+                className="w-full px-4 sm:px-5 py-3.5 bg-gradient-to-r from-[#0E7490] via-[#0284C7] to-[#2563EB] hover:from-[#0C657D] hover:to-[#1D4ED8] text-white flex items-center justify-between gap-3 text-left transition-all cursor-pointer appearance-none"
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  {updatePanelOpen ? (
+                    <ChevronDown size={18} className="shrink-0 text-white" />
+                  ) : (
+                    <ChevronRight size={18} className="shrink-0 text-white" />
+                  )}
+                  <Camera size={18} className="shrink-0 text-sky-100" />
+                  <span className="text-sm font-bold tracking-tight truncate">
+                    Lihat Foto / Ubah Status / Hapus Laporan
+                  </span>
+                </span>
+                <span className="text-[11px] font-semibold bg-white/20 border border-white/30 px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0">
+                  {activeList.length} Laporan
+                </span>
+              </button>
+
+              {updatePanelOpen && (
+                <div className="p-4 sm:p-5 space-y-4">
+                  <div>
+                    <label
+                      htmlFor="home-update-select"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      Pilih laporan
+                    </label>
+                    <select
+                      id="home-update-select"
+                      value={selectedEntry.report.id}
+                      onChange={(e) => setSelectedUpdateId(e.target.value)}
+                      className="w-full h-10 px-3 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:border-[#2563EB]"
+                    >
+                      {activeList.map(({ report, orderNo }) => (
+                        <option key={report.id} value={report.id}>
+                          #{orderNo} — {report.namaUser} ({report.kategori}) [{report.status}]
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <p className="text-xs font-semibold text-slate-600 mb-2">Foto Before</p>
+                      {selectedEntry.report.fotoBefore ? (
+                        <img
+                          src={selectedEntry.report.fotoBefore}
+                          alt="Foto Before"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-44 object-cover rounded-lg border border-slate-200"
+                        />
+                      ) : (
+                        <div className="w-full h-44 rounded-lg border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-500">
+                          Belum ada foto Before.
+                        </div>
+                      )}
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <p className="text-xs font-semibold text-slate-600 mb-2">Foto After</p>
+                      {selectedEntry.report.fotoAfter ? (
+                        <img
+                          src={selectedEntry.report.fotoAfter}
+                          alt="Foto After"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-44 object-cover rounded-lg border border-emerald-200"
+                        />
+                      ) : (
+                        <div className="w-full h-44 rounded-lg border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-500">
+                          Belum ada foto After.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                    <div className="text-xs text-slate-600">
+                      Status:{' '}
+                      <span className="font-bold text-slate-900">{selectedEntry.report.status}</span>
+                      {' · '}PIC:{' '}
+                      <span className="font-bold text-slate-900">{selectedEntry.report.pic}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectReport(selectedEntry.report, selectedEntry.orderNo)}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] hover:from-[#1D4ED8] hover:to-[#1E40AF] text-white text-xs font-semibold shadow-sm cursor-pointer appearance-none"
+                    >
+                      <PencilLine size={15} className="shrink-0" />
+                      <span>Kelola / Ubah Status / Hapus</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import {
   BarChart3,
   FileSpreadsheet,
   ShieldCheck,
-  Briefcase,
+  ChevronDown,
 } from 'lucide-react';
 import { HSEAccount } from '../types/hse';
 import { K3Logo } from './K3Logo';
@@ -30,7 +30,7 @@ export function LoginView({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [role, setRole] = useState('Inspektor K3');
+  const [role, setRole] = useState('PIC HSE');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [imgError, setImgError] = useState(false);
@@ -78,7 +78,7 @@ export function LoginView({
       username: cleanUsername,
       password: cleanPassword,
       fullName: fullName.trim(),
-      role: role.trim() || 'Inspektor K3',
+      role: role.trim() || 'PIC HSE',
     };
     onRegisterAccount(newAcc);
     onLogin(newAcc);
@@ -166,32 +166,47 @@ export function LoginView({
                   <K3Logo size={42} />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-xl font-bold tracking-tight text-white leading-tight">
+                  <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white leading-tight">
                     Dashboard HSE Real Time
                   </h2>
-                  <p className="text-xs text-white/85 mt-0.5 flex items-center gap-1.5">
+                  <p className="text-xs text-white/90 mt-0.5 flex items-center gap-1.5">
                     <ShieldCheck size={13} className="text-emerald-200 shrink-0" />
                     <span>Sistem Pelaporan &amp; Pemantauan K3</span>
                   </p>
                 </div>
               </div>
+              <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-white/20 text-[11px] font-semibold text-white/95 lg:hidden">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Camera size={13} className="text-emerald-200 shrink-0" />
+                  <span className="truncate">Foto B/A</span>
+                </div>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <BarChart3 size={13} className="text-sky-200 shrink-0" />
+                  <span className="truncate">Real Time</span>
+                </div>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <FileSpreadsheet size={13} className="text-amber-200 shrink-0" />
+                  <span className="truncate">Excel</span>
+                </div>
+              </div>
             </div>
 
-            {/* Mode Tabs */}
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl mb-5">
+            {/* Mode Tabs (High Contrast for Desktop, Tablet, Android & iPhone) */}
+            <div className="flex items-center gap-1.5 p-1.5 bg-slate-200 border border-slate-300 rounded-xl mb-5">
               <button
                 type="button"
                 onClick={() => {
                   setMode('login');
                   setError('');
                 }}
-                className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap appearance-none ${
                   mode === 'login'
-                    ? 'bg-white text-[#1E3A8A] shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-gradient-to-r from-[#059669] to-[#0EA5A4] text-white shadow-md shadow-emerald-900/20 border border-transparent'
+                    : 'bg-white text-slate-900 border border-slate-300 hover:bg-slate-50'
                 }`}
               >
-                Masuk Akun
+                <LogIn size={14} className="shrink-0" />
+                <span>Masuk Akun</span>
               </button>
               <button
                 type="button"
@@ -199,13 +214,14 @@ export function LoginView({
                   setMode('register');
                   setError('');
                 }}
-                className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap appearance-none ${
                   mode === 'register'
-                    ? 'bg-white text-[#1E3A8A] shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-gradient-to-r from-[#059669] to-[#0EA5A4] text-white shadow-md shadow-emerald-900/20 border border-transparent'
+                    : 'bg-white text-slate-900 border border-slate-300 hover:bg-slate-50'
                 }`}
               >
-                Daftar Akun Baru
+                <UserPlus size={14} className="shrink-0" />
+                <span>Daftar Akun Baru</span>
               </button>
             </div>
 
@@ -243,16 +259,15 @@ export function LoginView({
                         id="reg-role"
                         value={role}
                         onChange={(e) => setRole(e.target.value)}
-                        className="w-full h-11 pl-3.5 pr-10 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
+                        className="w-full h-11 pl-3.5 pr-10 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15 appearance-none"
                       >
-                        <option value="Inspektor K3">Inspektor K3</option>
-                        <option value="Koordinator HSE / HOSS">Koordinator HSE / HOSS</option>
-                        <option value="PIC MTC">PIC MTC</option>
+                        <option value="PIC HSE">PIC HSE</option>
                         <option value="PIC Produksi">PIC Produksi</option>
+                        <option value="PIC MTC">PIC MTC</option>
                         <option value="PIC Laboratorium">PIC Laboratorium</option>
                         <option value="PIC Logistik">PIC Logistik</option>
                       </select>
-                      <Briefcase size={16} className="absolute right-9 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none hidden" />
+                      <ChevronDown size={17} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#2563EB] pointer-events-none" />
                     </div>
                   </div>
                 </>
@@ -319,16 +334,16 @@ export function LoginView({
 
               <button
                 type="submit"
-                className="w-full h-11 mt-2 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] hover:from-[#1D4ED8] hover:to-[#1E40AF] active:scale-[0.99] text-white text-sm font-semibold shadow-md shadow-blue-600/25 transition-all cursor-pointer whitespace-nowrap"
+                className="w-full h-11 mt-2 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] hover:from-[#1D4ED8] hover:to-[#1E40AF] active:scale-[0.99] text-white text-sm font-semibold shadow-md shadow-blue-600/25 transition-all cursor-pointer whitespace-nowrap appearance-none"
               >
                 {mode === 'login' ? (
                   <>
-                    <LogIn size={17} />
+                    <LogIn size={17} className="shrink-0 text-white" />
                     <span>Masuk</span>
                   </>
                 ) : (
                   <>
-                    <UserPlus size={17} />
+                    <UserPlus size={17} className="shrink-0 text-white" />
                     <span>Daftar &amp; Masuk</span>
                   </>
                 )}
@@ -337,26 +352,26 @@ export function LoginView({
 
             {mode === 'login' && (
               <div className="mt-7 pt-5 border-t border-slate-200">
-                <p className="text-xs font-semibold text-slate-600 mb-2.5">
-                  Akun akses cepat (klik untuk mengisi):
+                <p className="text-xs font-semibold text-slate-700 mb-2.5">
+                  Akun akses cepat PIC (klik untuk mengisi):
                 </p>
                 <div className="space-y-1.5">
-                  {accounts.slice(0, 3).map((acc) => (
+                  {accounts.slice(0, 5).map((acc) => (
                     <button
                       key={acc.username}
                       type="button"
                       onClick={() => fillDemo(acc.username, acc.password)}
-                      className="w-full flex items-center justify-between px-3 py-2 text-left rounded-xl border border-slate-200 hover:border-[#2563EB]/40 hover:bg-blue-50/60 transition-colors cursor-pointer"
+                      className="w-full flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-2.5 text-left rounded-xl bg-slate-50 border border-slate-200 hover:border-[#2563EB]/50 hover:bg-blue-50/70 transition-colors cursor-pointer appearance-none"
                     >
                       <div className="min-w-0">
-                        <span className="text-xs font-semibold text-slate-900">
+                        <span className="text-xs font-bold text-slate-900">
                           {acc.fullName}
                         </span>
-                        <span className="text-xs text-slate-500 ml-1.5">
+                        <span className="text-xs text-slate-600 ml-1.5">
                           · {acc.role}
                         </span>
                       </div>
-                      <span className="text-xs font-mono text-[#2563EB] font-medium whitespace-nowrap">
+                      <span className="text-[11px] font-mono text-[#1D4ED8] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md font-semibold whitespace-nowrap shrink-0">
                         {acc.username} / {acc.password}
                       </span>
                     </button>

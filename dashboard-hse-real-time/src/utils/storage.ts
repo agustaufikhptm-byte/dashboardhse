@@ -3,30 +3,43 @@ import { DEFAULT_PERSONNEL, HSEAccount, HSEReport } from '../types/hse';
 const STORAGE_KEYS = {
   REPORTS: 'hse_realtime_reports_v1',
   SESSION: 'hse_realtime_session_v1',
-  ACCOUNTS: 'hse_realtime_accounts_v1',
+  ACCOUNTS: 'hse_realtime_accounts_v2',
   PERSONNEL: 'hse_realtime_personnel_v2',
 } as const;
 
 const SYNC_CHANNEL_NAME = 'hse_realtime_sync_channel';
+const LEGACY_USERNAMES = new Set(['admin', 'inspector', 'intake']);
 
 export const DEFAULT_ACCOUNTS: HSEAccount[] = [
   {
-    username: 'admin',
-    password: 'hse2026',
-    fullName: 'Agus Taufik',
-    role: 'Koordinator HSE / HOSS',
+    username: 'indra',
+    password: 'Indra#HSE26',
+    fullName: 'Indra Hisashi',
+    role: 'PIC HSE',
   },
   {
-    username: 'inspector',
-    password: 'k3wtp',
-    fullName: 'Budi Santoso',
-    role: 'Inspektor K3 WTP',
+    username: 'mulyono',
+    password: 'Mulyono#PRD26',
+    fullName: 'Mulyono',
+    role: 'PIC Produksi',
   },
   {
-    username: 'intake',
-    password: 'k3intake',
-    fullName: 'Siti Rahma',
-    role: 'Petugas K3 Intake',
+    username: 'hofar',
+    password: 'Hofar#MTC26',
+    fullName: 'Abdul Hofar',
+    role: 'PIC MTC',
+  },
+  {
+    username: 'meita',
+    password: 'Meita#LAB26',
+    fullName: 'Meita Utari',
+    role: 'PIC Laboratorium',
+  },
+  {
+    username: 'chalik',
+    password: 'Chalik#LOG26',
+    fullName: 'Abdul Chalik',
+    role: 'PIC Logistik',
   },
 ];
 
@@ -34,7 +47,7 @@ export const INITIAL_REPORTS: HSEReport[] = [
   {
     id: 'hse-seed-001',
     uploadedAt: '2026-12-20T08:15:00.000Z',
-    namaUser: 'Agus Taufik',
+    namaUser: 'Indra Hisashi',
     tanggal: '2026-12-20',
     deskripsi:
       'Rembesan air pada sambungan flange valve biru di jalur inspeksi WTP sehingga menimbulkan genangan dan lantai licin.',
@@ -52,7 +65,7 @@ export const INITIAL_REPORTS: HSEReport[] = [
   {
     id: 'hse-seed-002',
     uploadedAt: '2026-12-22T09:40:00.000Z',
-    namaUser: 'Siti Rahma',
+    namaUser: 'Mulyono',
     tanggal: '2026-12-22',
     deskripsi:
       'Selang air dan peralatan kerja diletakkan tidak tergulung rapi di dekat pondasi pompa No. 3 area Intake sehingga berisiko tersandung.',
@@ -70,7 +83,7 @@ export const INITIAL_REPORTS: HSEReport[] = [
   {
     id: 'hse-seed-003',
     uploadedAt: '2026-12-24T13:20:00.000Z',
-    namaUser: 'Budi Santoso',
+    namaUser: 'Abdul Hofar',
     tanggal: '2026-12-24',
     deskripsi:
       'Kontraktor proyek melakukan pekerjaan pengecatan pagar clarifier tanpa memasang safety line pembatas area kerja.',
@@ -88,7 +101,7 @@ export const INITIAL_REPORTS: HSEReport[] = [
   {
     id: 'hse-seed-004',
     uploadedAt: '2026-12-26T10:05:00.000Z',
-    namaUser: 'Rina Wijaya',
+    namaUser: 'Meita Utari',
     tanggal: '2026-12-26',
     deskripsi:
       'Label identifikasi botol reagen dan MSDS di ruang penyimpanan bahan kimia laboratorium perlu pembaruan agar terbaca jelas.',
@@ -160,7 +173,12 @@ export function saveAccounts(accounts: HSEAccount[]): void {
 
 export function loadSession(): HSEAccount | null {
   const raw = localStorage.getItem(STORAGE_KEYS.SESSION);
-  return safeParseJSON<HSEAccount | null>(raw, null);
+  const parsed = safeParseJSON<HSEAccount | null>(raw, null);
+  if (parsed && LEGACY_USERNAMES.has(parsed.username.toLowerCase())) {
+    localStorage.removeItem(STORAGE_KEYS.SESSION);
+    return null;
+  }
+  return parsed;
 }
 
 export function saveSession(account: HSEAccount | null): void {

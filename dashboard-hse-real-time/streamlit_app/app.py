@@ -138,24 +138,38 @@ PIC_DESCRIPTIONS = {
     ),
 }
 
+LEGACY_ACCOUNT_USERNAMES = {"admin", "inspector", "intake"}
+
 DEFAULT_ACCOUNTS = [
     {
-        "username": "admin",
-        "password": "hse2026",
-        "full_name": "Agus Taufik",
-        "role": "Koordinator HSE / HOSS",
+        "username": "indra",
+        "password": "Indra#HSE26",
+        "full_name": "Indra Hisashi",
+        "role": "PIC HSE",
     },
     {
-        "username": "inspector",
-        "password": "k3wtp",
-        "full_name": "Budi Santoso",
-        "role": "Inspektor K3 WTP",
+        "username": "mulyono",
+        "password": "Mulyono#PRD26",
+        "full_name": "Mulyono",
+        "role": "PIC Produksi",
     },
     {
-        "username": "intake",
-        "password": "k3intake",
-        "full_name": "Siti Rahma",
-        "role": "Petugas K3 Intake",
+        "username": "hofar",
+        "password": "Hofar#MTC26",
+        "full_name": "Abdul Hofar",
+        "role": "PIC MTC",
+    },
+    {
+        "username": "meita",
+        "password": "Meita#LAB26",
+        "full_name": "Meita Utari",
+        "role": "PIC Laboratorium",
+    },
+    {
+        "username": "chalik",
+        "password": "Chalik#LOG26",
+        "full_name": "Abdul Chalik",
+        "role": "PIC Logistik",
     },
 ]
 
@@ -163,7 +177,7 @@ INITIAL_REPORTS = [
     {
         "id": "hse-seed-001",
         "uploaded_at": "2026-12-20T08:15:00",
-        "nama_user": "Agus Taufik",
+        "nama_user": "Indra Hisashi",
         "tanggal": "2026-12-20",
         "deskripsi": "Rembesan air pada sambungan flange valve biru di jalur inspeksi WTP.",
         "kategori": "Unsafe Condition (IPA)",
@@ -180,7 +194,7 @@ INITIAL_REPORTS = [
     {
         "id": "hse-seed-002",
         "uploaded_at": "2026-12-22T09:40:00",
-        "nama_user": "Siti Rahma",
+        "nama_user": "Mulyono",
         "tanggal": "2026-12-22",
         "deskripsi": "Selang air dan peralatan kerja belum tergulung rapi dekat pondasi pompa No. 3.",
         "kategori": "Housekeeping (HK)",
@@ -197,7 +211,7 @@ INITIAL_REPORTS = [
     {
         "id": "hse-seed-003",
         "uploaded_at": "2026-12-24T13:20:00",
-        "nama_user": "Budi Santoso",
+        "nama_user": "Abdul Hofar",
         "tanggal": "2026-12-24",
         "deskripsi": "Kontraktor proyek mengecat pagar clarifier tanpa safety line pembatas area.",
         "kategori": "Unsafe Action (Proyek)",
@@ -478,19 +492,37 @@ def delete_report_data(report_id: str) -> None:
 
 def load_accounts_data() -> list[dict[str, Any]]:
     if get_supabase_config():
-        rows = _sb_request("GET", "hse_accounts", params={"select": "*"})
-        if not rows:
-            seeded = _default_accounts_hashed()
+        rows = _sb_request("GET", "hse_accounts", params={"select": "*"}) or []
+        active_rows = [
+            r for r in rows
+            if str(r.get("username", "")).lower() not in LEGACY_ACCOUNT_USERNAMES
+        ]
+        existing_usernames = {str(r.get("username", "")).lower() for r in active_rows}
+        seeded_all = _default_accounts_hashed()
+        missing = [a for a in seeded_all if a["username"].lower() not in existing_usernames]
+        if missing:
             _sb_request(
                 "POST",
                 "hse_accounts",
                 params={"on_conflict": "username"},
-                payload=seeded,
+                payload=missing,
                 prefer="resolution=ignore-duplicates",
             )
-            return seeded
-        return rows
-    return load_json(ACCOUNTS_FILE, _default_accounts_hashed())
+            active_rows.extend(missing)
+        return active_rows
+
+    local_rows = load_json(ACCOUNTS_FILE, _default_accounts_hashed())
+    active_local = [
+        r for r in local_rows
+        if str(r.get("username", "")).lower() not in LEGACY_ACCOUNT_USERNAMES
+    ]
+    existing_usernames = {str(r.get("username", "")).lower() for r in active_local}
+    seeded_all = _default_accounts_hashed()
+    missing = [a for a in seeded_all if a["username"].lower() not in existing_usernames]
+    if missing:
+        active_local = missing + active_local
+        save_json(ACCOUNTS_FILE, active_local)
+    return active_local
 
 
 def save_account_data(account: dict[str, Any]) -> None:
@@ -896,6 +928,7 @@ ICON_PATHS = {
     "map_pin": '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
     "calendar": '<rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>',
     "search": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    "edit": '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
 }
 
 
@@ -947,11 +980,33 @@ def inject_styles() -> None:
         <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap');
 
+        :root, html, body, .stApp {
+            color-scheme: light only !important;
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
+        }
         html, body, [class*="css"] {
             font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+            color: #0F172A;
         }
         .stApp {
-            background: linear-gradient(180deg, #F0F6F5 0%, #F4F7FB 55%, #F8FAFC 100%);
+            background: linear-gradient(180deg, #F0F6F5 0%, #F4F7FB 55%, #F8FAFC 100%) !important;
+            color: #0F172A !important;
+        }
+        .stApp [data-testid="stWidgetLabel"] label,
+        .stApp [data-testid="stWidgetLabel"] p {
+            color: #1E293B !important;
+            -webkit-text-fill-color: #1E293B !important;
+            font-weight: 600 !important;
+        }
+        .stApp input,
+        .stApp textarea,
+        .stApp select,
+        .stApp div[data-baseweb="select"] > div {
+            color-scheme: light only !important;
+            background-color: #FFFFFF !important;
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
         }
         .block-container {
             padding-top: 1.4rem !important;
@@ -1204,9 +1259,165 @@ def inject_styles() -> None:
         button[kind="primary"] p,
         button[kind="primaryFormSubmit"] p,
         button[data-testid="stBaseButton-primary"] p,
-        button[data-testid="stBaseButton-primaryFormSubmit"] p {
+        button[data-testid="stBaseButton-primaryFormSubmit"] p,
+        button[data-testid="baseButton-primary"] p,
+        button[data-testid="baseButton-primaryFormSubmit"] p {
             color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
             font-weight: 600 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 8px !important;
+            margin: 0 !important;
+        }
+
+        /* ---------------- Tab Login Kontras Tinggi (Laptop, Tablet, Android & iPhone) ---------------- */
+        div[data-testid="stTabs"] [role="tablist"] {
+            background: #E2E8F0 !important;
+            border: 1px solid #CBD5E1 !important;
+            border-radius: 12px !important;
+            padding: 5px !important;
+            gap: 6px !important;
+            margin-bottom: 14px !important;
+            width: 100% !important;
+        }
+        div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+        div[data-testid="stTabs"] [data-baseweb="tab-border"] {
+            display: none !important;
+        }
+        div[data-testid="stTabs"] button[role="tab"] {
+            flex: 1 1 0% !important;
+            background: #FFFFFF !important;
+            border: 1px solid #CBD5E1 !important;
+            border-radius: 9px !important;
+            padding: 10px 12px !important;
+            min-height: 42px !important;
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+            font-weight: 700 !important;
+            -webkit-appearance: none !important;
+            appearance: none !important;
+            box-shadow: none !important;
+            transition: all 0.16s ease !important;
+        }
+        div[data-testid="stTabs"] button[role="tab"] p {
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+            font-weight: 700 !important;
+            font-size: 13px !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 7px !important;
+            margin: 0 !important;
+            white-space: nowrap !important;
+        }
+        div[data-testid="stTabs"] button[role="tab"] p::before {
+            content: "";
+            display: inline-block !important;
+            width: 15px !important;
+            height: 15px !important;
+            flex-shrink: 0 !important;
+            background-repeat: no-repeat !important;
+            background-size: contain !important;
+            background-position: center !important;
+        }
+        div[data-testid="stTabs"] button[role="tab"]:nth-of-type(1) p::before {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230F172A' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4'/%3E%3Cpolyline points='10 17 15 12 10 7'/%3E%3Cline x1='15' x2='3' y1='12' y2='12'/%3E%3C/svg%3E");
+        }
+        div[data-testid="stTabs"] button[role="tab"]:nth-of-type(2) p::before {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230F172A' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cline x1='19' x2='19' y1='8' y2='14'/%3E%3Cline x1='22' x2='16' y1='11' y2='11'/%3E%3C/svg%3E");
+        }
+        div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+            background: linear-gradient(135deg, #059669 0%, #0EA5A4 100%) !important;
+            border-color: transparent !important;
+            color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
+            box-shadow: 0 5px 14px rgba(5, 150, 105, 0.30) !important;
+        }
+        div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] p {
+            color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
+        }
+        div[data-testid="stTabs"] button[role="tab"][aria-selected="true"]:nth-of-type(1) p::before {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4'/%3E%3Cpolyline points='10 17 15 12 10 7'/%3E%3Cline x1='15' x2='3' y1='12' y2='12'/%3E%3C/svg%3E");
+        }
+        div[data-testid="stTabs"] button[role="tab"][aria-selected="true"]:nth-of-type(2) p::before {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cline x1='19' x2='19' y1='8' y2='14'/%3E%3Cline x1='22' x2='16' y1='11' y2='11'/%3E%3C/svg%3E");
+        }
+
+        /* ---------------- Ikon Tombol Masuk & Daftar & Masuk (Laptop & HP) ---------------- */
+        .st-key-login_form_wrap button[kind="primaryFormSubmit"] p::before,
+        .st-key-login_form_wrap button[data-testid="stBaseButton-primaryFormSubmit"] p::before,
+        .st-key-btn_login_submit button p::before,
+        .st-key-reg_form_wrap button[kind="primaryFormSubmit"] p::before,
+        .st-key-reg_form_wrap button[data-testid="stBaseButton-primaryFormSubmit"] p::before,
+        .st-key-btn_register_submit button p::before {
+            content: "";
+            display: inline-block !important;
+            width: 17px !important;
+            height: 17px !important;
+            flex-shrink: 0 !important;
+            background-repeat: no-repeat !important;
+            background-size: contain !important;
+            background-position: center !important;
+        }
+        .st-key-login_form_wrap button[kind="primaryFormSubmit"] p::before,
+        .st-key-login_form_wrap button[data-testid="stBaseButton-primaryFormSubmit"] p::before,
+        .st-key-btn_login_submit button p::before {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4'/%3E%3Cpolyline points='10 17 15 12 10 7'/%3E%3Cline x1='15' x2='3' y1='12' y2='12'/%3E%3C/svg%3E");
+        }
+        .st-key-reg_form_wrap button[kind="primaryFormSubmit"] p::before,
+        .st-key-reg_form_wrap button[data-testid="stBaseButton-primaryFormSubmit"] p::before,
+        .st-key-btn_register_submit button p::before {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cline x1='19' x2='19' y1='8' y2='14'/%3E%3Cline x1='22' x2='16' y1='11' y2='11'/%3E%3C/svg%3E");
+        }
+
+        /* ---------------- Kartu Daftar Akun Contoh PIC ---------------- */
+        .demo-acc-box {
+            margin-top: 16px;
+            padding-top: 14px;
+            border-top: 1px solid #E2E8F0;
+        }
+        .demo-acc-title {
+            font-size: 12px;
+            font-weight: 700;
+            color: #334155;
+            margin-bottom: 8px;
+        }
+        .demo-acc-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding: 8px 11px;
+            margin-bottom: 6px;
+            border-radius: 10px;
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+        }
+        .demo-acc-name {
+            font-size: 12px;
+            font-weight: 700;
+            color: #0F172A;
+        }
+        .demo-acc-role {
+            font-size: 11.5px;
+            color: #475569;
+            margin-left: 4px;
+        }
+        .demo-acc-cred {
+            font-family: 'IBM Plex Mono', ui-monospace, monospace;
+            font-size: 11px;
+            font-weight: 600;
+            color: #1D4ED8;
+            background: #EFF6FF;
+            border: 1px solid #BFDBFE;
+            padding: 2px 7px;
+            border-radius: 6px;
+            white-space: nowrap;
         }
 
         /* ---------------- Ikon Person pada Input Login & Daftar ---------------- */
@@ -1548,6 +1759,124 @@ def inject_styles() -> None:
         }
         div[data-testid="stDownloadButton"] button p {
             color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
+        }
+
+        /* ---------------- Expander Umum Kontras Tinggi (Mobile & Desktop) ---------------- */
+        div[data-testid="stExpander"] details {
+            border: 1px solid #CBD5E1 !important;
+            border-radius: 12px !important;
+            background: #FFFFFF !important;
+        }
+        div[data-testid="stExpander"] summary {
+            background: #F8FAFC !important;
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+            border-radius: 11px !important;
+            font-weight: 600 !important;
+        }
+        div[data-testid="stExpander"] summary * {
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+        }
+
+        /* ---------------- Expander Update Laporan Temuan Berwarna ---------------- */
+        .st-key-update_report_box div[data-testid="stExpander"] details {
+            border: 1px solid #BAE6FD !important;
+            border-radius: 14px !important;
+            overflow: hidden !important;
+            background: #FFFFFF !important;
+            box-shadow: 0 6px 18px rgba(14, 116, 144, 0.14) !important;
+        }
+        .st-key-update_report_box div[data-testid="stExpander"] summary {
+            background: linear-gradient(135deg, #0E7490 0%, #0284C7 55%, #2563EB 100%) !important;
+            color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
+            padding: 13px 16px !important;
+            font-weight: 700 !important;
+            border-radius: 13px !important;
+            transition: opacity 0.16s ease !important;
+        }
+        .st-key-update_report_box div[data-testid="stExpander"] summary:hover {
+            opacity: 0.95 !important;
+        }
+        .st-key-update_report_box div[data-testid="stExpander"] summary * {
+            color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
+            fill: #FFFFFF !important;
+        }
+        .st-key-update_report_box div[data-testid="stExpander"] summary p {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 9px !important;
+            font-size: 14px !important;
+            font-weight: 700 !important;
+            color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
+            margin: 0 !important;
+        }
+        .st-key-update_report_box div[data-testid="stExpander"] summary p::before {
+            content: "";
+            display: inline-block !important;
+            width: 18px !important;
+            height: 18px !important;
+            flex-shrink: 0 !important;
+            background-repeat: no-repeat !important;
+            background-size: contain !important;
+            background-position: center !important;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z'/%3E%3Ccircle cx='12' cy='13' r='3'/%3E%3C/svg%3E");
+        }
+        .st-key-update_report_box div[data-testid="stExpander"] div[data-testid="stExpanderDetails"] {
+            background: #FFFFFF !important;
+            padding: 16px !important;
+        }
+
+        /* ---------------- Konsistensi Tampilan Laptop, Tablet, Android & iPhone ---------------- */
+        @media (max-width: 768px) {
+            .block-container {
+                padding-left: 0.75rem !important;
+                padding-right: 0.75rem !important;
+                padding-top: 0.9rem !important;
+            }
+            .hse-hero {
+                padding: 15px 16px !important;
+            }
+            .hse-hero-title {
+                font-size: 18px !important;
+            }
+            .hse-hero-sub {
+                font-size: 12px !important;
+            }
+            .hse-hero-badge {
+                width: 46px !important;
+                height: 46px !important;
+            }
+            .hse-hero-icon {
+                width: 42px !important;
+                height: 42px !important;
+            }
+            .login-title {
+                font-size: 18px !important;
+            }
+            .login-feats {
+                grid-template-columns: repeat(3, 1fr) !important;
+                font-size: 10.5px !important;
+                gap: 6px !important;
+            }
+            div[data-testid="stTabs"] button[role="tab"] {
+                padding: 9px 8px !important;
+            }
+            div[data-testid="stTabs"] button[role="tab"] p {
+                font-size: 12px !important;
+                gap: 5px !important;
+            }
+            .kpi-grid {
+                grid-template-columns: repeat(2, 1fr) !important;
+                gap: 10px !important;
+            }
+            .kpi-card {
+                padding: 13px 14px !important;
+            }
         }
         </style>
         """,
@@ -1585,66 +1914,98 @@ def render_login() -> None:
             tab_login, tab_reg = st.tabs(["Masuk Akun", "Daftar Akun Baru"])
 
             with tab_login:
-                with st.form("login_form"):
-                    username = st.text_input("Username", placeholder="Masukkan username")
-                    password = st.text_input("Password", type="password", placeholder="Masukkan password")
-                    submitted = st.form_submit_button("Masuk", type="primary", use_container_width=True)
-                    if submitted:
-                        u = username.strip().lower()
-                        p = password.strip()
-                        found = next(
-                            (
-                                a
-                                for a in st.session_state.accounts
-                                if a["username"].lower() == u and verify_password(p, a)
-                            ),
-                            None,
+                with st.container(key="login_form_wrap"):
+                    with st.form("login_form"):
+                        username = st.text_input("Username", placeholder="Masukkan username")
+                        password = st.text_input("Password", type="password", placeholder="Masukkan password")
+                        submitted = st.form_submit_button(
+                            "Masuk",
+                            type="primary",
+                            use_container_width=True,
+                            key="btn_login_submit",
                         )
-                        if found:
-                            st.session_state.current_user = sanitize_account(found)
-                            if (
-                                found["full_name"] not in st.session_state.personnel
-                                and found["full_name"] not in LEGACY_PERSONNEL
-                            ):
-                                add_personnel_data(found["full_name"])
-                                st.session_state.personnel.append(found["full_name"])
-                            st.rerun()
-                        else:
-                            st.error("Username atau password tidak sesuai.")
+                        if submitted:
+                            u = username.strip().lower()
+                            p = password.strip()
+                            found = next(
+                                (
+                                    a
+                                    for a in st.session_state.accounts
+                                    if a["username"].lower() == u and verify_password(p, a)
+                                ),
+                                None,
+                            )
+                            if found:
+                                st.session_state.current_user = sanitize_account(found)
+                                if (
+                                    found["full_name"] not in st.session_state.personnel
+                                    and found["full_name"] not in LEGACY_PERSONNEL
+                                ):
+                                    add_personnel_data(found["full_name"])
+                                    st.session_state.personnel.append(found["full_name"])
+                                st.rerun()
+                            else:
+                                st.error("Username atau password tidak sesuai.")
 
-                st.caption("Akun contoh: `admin` / `hse2026` · `inspector` / `k3wtp` · `intake` / `k3intake`")
+                demo_rows_html = "".join(
+                    f"""
+                    <div class="demo-acc-row">
+                        <div>
+                            <span class="demo-acc-name">{html.escape(a['full_name'])}</span>
+                            <span class="demo-acc-role">· {html.escape(a['role'])}</span>
+                        </div>
+                        <span class="demo-acc-cred">{html.escape(a['username'])} / {html.escape(a['password'])}</span>
+                    </div>
+                    """
+                    for a in DEFAULT_ACCOUNTS
+                )
+                st.markdown(
+                    f"""
+                    <div class="demo-acc-box">
+                        <div class="demo-acc-title">Akun contoh masing-masing PIC:</div>
+                        {demo_rows_html}
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
 
             with tab_reg:
-                with st.form("register_form"):
-                    full_name = st.text_input("Nama Lengkap", placeholder="Contoh: Hendra Saputra")
-                    role = st.selectbox(
-                        "Jabatan / Unit",
-                        ["Inspektor K3", "PIC HSE", "PIC MTC", "PIC Produksi", "PIC Laboratorium", "PIC Logistik", "PIC HOSS"],
-                    )
-                    new_user = st.text_input("Username Baru")
-                    new_pass = st.text_input("Password Baru", type="password")
-                    reg_btn = st.form_submit_button("Daftar & Masuk", type="primary", use_container_width=True)
-                    if reg_btn:
-                        u = new_user.strip().lower()
-                        if not full_name.strip() or not u or len(new_pass.strip()) < 4:
-                            st.error("Lengkapi nama lengkap, username, dan password minimal 4 karakter.")
-                        elif any(a["username"].lower() == u for a in st.session_state.accounts):
-                            st.error("Username sudah terdaftar.")
-                        else:
-                            acc = {
-                                "username": u,
-                                "password_hash": hash_password(new_pass.strip()),
-                                "full_name": full_name.strip(),
-                                "role": role,
-                            }
-                            save_account_data(acc)
-                            if acc not in st.session_state.accounts:
-                                st.session_state.accounts.append(acc)
-                            if acc["full_name"] not in st.session_state.personnel:
-                                add_personnel_data(acc["full_name"])
-                                st.session_state.personnel.append(acc["full_name"])
-                            st.session_state.current_user = sanitize_account(acc)
-                            st.rerun()
+                with st.container(key="reg_form_wrap"):
+                    with st.form("register_form"):
+                        full_name = st.text_input("Nama Lengkap", placeholder="Contoh: Hendra Saputra")
+                        role = st.selectbox(
+                            "Jabatan / Unit",
+                            ["PIC HSE", "PIC Produksi", "PIC MTC", "PIC Laboratorium", "PIC Logistik"],
+                        )
+                        new_user = st.text_input("Username Baru", placeholder="Masukkan username baru")
+                        new_pass = st.text_input("Password Baru", type="password", placeholder="Minimal 4 karakter")
+                        reg_btn = st.form_submit_button(
+                            "Daftar & Masuk",
+                            type="primary",
+                            use_container_width=True,
+                            key="btn_register_submit",
+                        )
+                        if reg_btn:
+                            u = new_user.strip().lower()
+                            if not full_name.strip() or not u or len(new_pass.strip()) < 4:
+                                st.error("Lengkapi nama lengkap, username, dan password minimal 4 karakter.")
+                            elif any(a["username"].lower() == u for a in st.session_state.accounts):
+                                st.error("Username sudah terdaftar.")
+                            else:
+                                acc = {
+                                    "username": u,
+                                    "password_hash": hash_password(new_pass.strip()),
+                                    "full_name": full_name.strip(),
+                                    "role": role,
+                                }
+                                save_account_data(acc)
+                                if acc not in st.session_state.accounts:
+                                    st.session_state.accounts.append(acc)
+                                if acc["full_name"] not in st.session_state.personnel:
+                                    add_personnel_data(acc["full_name"])
+                                    st.session_state.personnel.append(acc["full_name"])
+                                st.session_state.current_user = sanitize_account(acc)
+                                st.rerun()
 
 
 # ---------------------------------------------------------------------------
@@ -1777,7 +2138,7 @@ def render_home() -> None:
     # Filter & Daftar Data
     with st.container(border=True):
         render_section_heading(
-            "Daftar Data Laporan yang Sudah Diupload",
+            "Daftar Data Laporan Temuan Yang Sudah diupload",
             "Gunakan pencarian atau filter untuk menemukan temuan dengan cepat",
             "search",
             "#EEF2FF",
@@ -1844,61 +2205,69 @@ def render_home() -> None:
         st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
 
     # Kelola / Edit Laporan Terpilih
-    with st.expander("Lihat Foto / Ubah Status / Hapus Laporan"):
-        options = {f"#{no} — {r['nama_user']} ({r['kategori']})": r for no, r in filtered}
-        selected_label = st.selectbox("Pilih laporan", list(options.keys()))
-        sel = options[selected_label]
+    render_section_heading(
+        "Update Laporan Temuan",
+        "Pilih laporan untuk melihat foto, mengubah status, memperbarui PIC, atau menghapus temuan",
+        "edit",
+        "#EFF6FF",
+        "#1D4ED8",
+    )
+    with st.container(key="update_report_box"):
+        with st.expander("Lihat Foto / Ubah Status / Hapus Laporan"):
+            options = {f"#{no} — {r['nama_user']} ({r['kategori']})": r for no, r in filtered}
+            selected_label = st.selectbox("Pilih laporan", list(options.keys()))
+            sel = options[selected_label]
 
-        p_col1, p_col2 = st.columns(2)
-        with p_col1:
-            st.caption("Foto Before")
-            if sel.get("foto_before_b64"):
-                st.image(b64_to_bytes(sel["foto_before_b64"]), use_container_width=True)
-            else:
-                st.write("Belum ada foto Before.")
-        with p_col2:
-            st.caption("Foto After")
-            if sel.get("foto_after_b64"):
-                st.image(b64_to_bytes(sel["foto_after_b64"]), use_container_width=True)
-            else:
-                st.write("Belum ada foto After.")
+            p_col1, p_col2 = st.columns(2)
+            with p_col1:
+                st.caption("Foto Before")
+                if sel.get("foto_before_b64"):
+                    st.image(b64_to_bytes(sel["foto_before_b64"]), use_container_width=True)
+                else:
+                    st.write("Belum ada foto Before.")
+            with p_col2:
+                st.caption("Foto After")
+                if sel.get("foto_after_b64"):
+                    st.image(b64_to_bytes(sel["foto_after_b64"]), use_container_width=True)
+                else:
+                    st.write("Belum ada foto After.")
 
-        up_status = st.selectbox("Ubah Status", STATUS_OPTIONS, index=STATUS_OPTIONS.index(sel["status"]))
-        up_pic = st.selectbox("Ubah PIC", PIC_OPTIONS, index=PIC_OPTIONS.index(sel["pic"]) if sel["pic"] in PIC_OPTIONS else 0)
-        up_rencana = st.date_input(
-            "Tanggal Rencana",
-            value=datetime.strptime(sel["tanggal_rencana"], "%Y-%m-%d").date()
-            if sel.get("tanggal_rencana")
-            else None,
-            key=f"edit_renc_{sel['id']}",
-        )
-        up_due = st.date_input(
-            "Due Date",
-            value=datetime.strptime(sel["due_date"], "%Y-%m-%d").date()
-            if sel.get("due_date")
-            else None,
-            key=f"edit_due_{sel['id']}",
-        )
-        up_ket = st.text_input("Keterangan", value=sel.get("keterangan", ""), key=f"edit_ket_{sel['id']}")
-        up_after_file = st.file_uploader("Upload / Ganti Foto After", type=["jpg", "jpeg", "png"], key=f"edit_af_{sel['id']}")
+            up_status = st.selectbox("Ubah Status", STATUS_OPTIONS, index=STATUS_OPTIONS.index(sel["status"]))
+            up_pic = st.selectbox("Ubah PIC", PIC_OPTIONS, index=PIC_OPTIONS.index(sel["pic"]) if sel["pic"] in PIC_OPTIONS else 0)
+            up_rencana = st.date_input(
+                "Tanggal Rencana",
+                value=datetime.strptime(sel["tanggal_rencana"], "%Y-%m-%d").date()
+                if sel.get("tanggal_rencana")
+                else None,
+                key=f"edit_renc_{sel['id']}",
+            )
+            up_due = st.date_input(
+                "Due Date",
+                value=datetime.strptime(sel["due_date"], "%Y-%m-%d").date()
+                if sel.get("due_date")
+                else None,
+                key=f"edit_due_{sel['id']}",
+            )
+            up_ket = st.text_input("Keterangan", value=sel.get("keterangan", ""), key=f"edit_ket_{sel['id']}")
+            up_after_file = st.file_uploader("Upload / Ganti Foto After", type=["jpg", "jpeg", "png"], key=f"edit_af_{sel['id']}")
 
-        b1, b2 = st.columns(2)
-        if b1.button("Simpan Perubahan", type="primary", use_container_width=True):
-            sel["status"] = up_status
-            sel["pic"] = up_pic
-            sel["tanggal_rencana"] = up_rencana.isoformat() if up_rencana else ""
-            sel["due_date"] = up_due.isoformat() if up_due else ""
-            sel["keterangan"] = up_ket.strip()
-            if up_after_file is not None:
-                sel["foto_after_b64"] = image_bytes_to_b64(up_after_file.getvalue())
-            upsert_report_data(sel)
-            st.success("Perubahan laporan berhasil disimpan.")
-            st.rerun()
+            b1, b2 = st.columns(2)
+            if b1.button("Simpan Perubahan", type="primary", use_container_width=True):
+                sel["status"] = up_status
+                sel["pic"] = up_pic
+                sel["tanggal_rencana"] = up_rencana.isoformat() if up_rencana else ""
+                sel["due_date"] = up_due.isoformat() if up_due else ""
+                sel["keterangan"] = up_ket.strip()
+                if up_after_file is not None:
+                    sel["foto_after_b64"] = image_bytes_to_b64(up_after_file.getvalue())
+                upsert_report_data(sel)
+                st.success("Perubahan laporan berhasil disimpan.")
+                st.rerun()
 
-        if b2.button("Hapus Laporan", use_container_width=True):
-            delete_report_data(sel["id"])
-            st.success("Laporan telah dihapus.")
-            st.rerun()
+            if b2.button("Hapus Laporan", use_container_width=True):
+                delete_report_data(sel["id"])
+                st.success("Laporan telah dihapus.")
+                st.rerun()
 
 
 # ---------------------------------------------------------------------------
