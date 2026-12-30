@@ -495,32 +495,76 @@ def load_accounts_data() -> list[dict[str, Any]]:
         rows = _sb_request("GET", "hse_accounts", params={"select": "*"}) or []
         active_rows = [
             r for r in rows
-            if str(r.get("username", "")).lower() not in LEGACY_ACCOUNT_USERNAMES
+            if str(r.get("username", "")).strip().lower() not in LEGACY_ACCOUNT_USERNAMES
         ]
-        existing_usernames = {str(r.get("username", "")).lower() for r in active_rows}
-        seeded_all = _default_accounts_hashed()
-        missing = [a for a in seeded_all if a["username"].lower() not in existing_usernames]
-        if missing:
-            _sb_request(
-                "POST",
-                "hse_accounts",
-                params={"on_conflict": "username"},
-                payload=missing,
-                prefer="resolution=ignore-duplicates",
-            )
-            active_rows.extend(missing)
+        by_user: dict[str, dict[str, Any]] = {
+            str(r.get("username", "")).strip().lower(): r for r in active_rows
+        }
+        for acc in DEFAULT_ACCOUNTS:
+            uname = acc["username"].strip().lower()
+            existing = by_user.get(uname)
+            if existing is None:
+                hashed_row = {
+                    "username": acc["username"],
+                    "password_hash": hash_password(acc["password"]),
+                    "full_name": acc["full_name"],
+                    "role": acc["role"],
+                }
+                _sb_request(
+                    "POST",
+                    "hse_accounts",
+                    params={"on_conflict": "username"},
+                    payload=hashed_row,
+                    prefer="resolution=ignore-duplicates",
+                )
+                active_rows.append(hashed_row)
+                by_user[uname] = hashed_row
+            elif not verify_password(acc["password"], existing):
+                new_hash = hash_password(acc["password"])
+                db_username = str(existing.get("username", acc["username"]))
+                _sb_request(
+                    "PATCH",
+                    "hse_accounts",
+                    params={"username": f"eq.{db_username}"},
+                    payload={
+                        "password_hash": new_hash,
+                        "full_name": acc["full_name"],
+                        "role": acc["role"],
+                    },
+                )
+                existing["password_hash"] = new_hash
+                existing["full_name"] = acc["full_name"]
+                existing["role"] = acc["role"]
         return active_rows
 
     local_rows = load_json(ACCOUNTS_FILE, _default_accounts_hashed())
     active_local = [
         r for r in local_rows
-        if str(r.get("username", "")).lower() not in LEGACY_ACCOUNT_USERNAMES
+        if str(r.get("username", "")).strip().lower() not in LEGACY_ACCOUNT_USERNAMES
     ]
-    existing_usernames = {str(r.get("username", "")).lower() for r in active_local}
-    seeded_all = _default_accounts_hashed()
-    missing = [a for a in seeded_all if a["username"].lower() not in existing_usernames]
-    if missing:
-        active_local = missing + active_local
+    by_user_local: dict[str, dict[str, Any]] = {
+        str(r.get("username", "")).strip().lower(): r for r in active_local
+    }
+    changed = len(active_local) != len(local_rows)
+    for acc in DEFAULT_ACCOUNTS:
+        uname = acc["username"].strip().lower()
+        existing = by_user_local.get(uname)
+        if existing is None:
+            hashed_row = {
+                "username": acc["username"],
+                "password_hash": hash_password(acc["password"]),
+                "full_name": acc["full_name"],
+                "role": acc["role"],
+            }
+            active_local.append(hashed_row)
+            by_user_local[uname] = hashed_row
+            changed = True
+        elif not verify_password(acc["password"], existing):
+            existing["password_hash"] = hash_password(acc["password"])
+            existing["full_name"] = acc["full_name"]
+            existing["role"] = acc["role"]
+            changed = True
+    if changed:
         save_json(ACCOUNTS_FILE, active_local)
     return active_local
 
@@ -670,7 +714,7 @@ def build_excel_bytes(reports: list[dict[str, Any]]) -> bytes:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Laporan Temuan HSE"
-    ws.freeze_panes = "A6"
+    ws.freeze_panes = "A3"
 
     col_widths = {
         1: 6,
@@ -690,12 +734,14 @@ def build_excel_bytes(reports: list[dict[str, Any]]) -> bytes:
     for c_idx, width in col_widths.items():
         ws.column_dimensions[get_column_letter(c_idx)].width = width
 
+    black_thin = Side(border_style="thin", color="000000")
+    summary_border = Border(top=black_thin, left=black_thin, right=black_thin, bottom=black_thin)
     thin_dark = Side(border_style="thin", color="0A4329")
     thin_light = Side(border_style="thin", color="D5DDD9")
     header_border = Border(top=thin_dark, left=thin_dark, right=thin_dark, bottom=thin_dark)
     data_border = Border(top=thin_light, left=thin_light, right=thin_light, bottom=thin_light)
 
-    # Judul
+    # Baris 1: Judul Utama
     ws.merge_cells("A1:M1")
     title = ws["A1"]
     title.value = "LAPORAN TEMUAN — DASHBOARD HSE REAL TIME (K3)"
@@ -704,7 +750,7 @@ def build_excel_bytes(reports: list[dict[str, Any]]) -> bytes:
     title.alignment = Alignment(vertical="center", horizontal="left", indent=1)
     ws.row_dimensions[1].height = 34
 
-    # Subtitle ringkasan
+    # Baris 2: Subtitle ringkasan
     total_count = len(ordered)
     open_count = sum(1 for r in ordered if r.get("status") == "Open")
     close_count = sum(1 for r in ordered if r.get("status") == "Close")
@@ -715,53 +761,189 @@ def build_excel_bytes(reports: list[dict[str, Any]]) -> bytes:
     sub = ws["A2"]
     sub.value = (
         f"Diunduh: {export_time}  |  Total Temuan: {total_count}  |  Open: {open_count}  |  "
-        f"Close: {close_count}  |  % Pemenuhan: {pemenuhan * 100:.1f}%  |  Urut: Tanggal Upload"
+        f"Close: {close_count}  |  % Pemenuhan: {pemenuhan * 100:.0f}%  |  Urut: Tanggal Upload"
     )
     sub.font = Font(name="Calibri", size=10, italic=True, color="142720")
     sub.fill = PatternFill("solid", fgColor="E7F4EE")
     sub.alignment = Alignment(vertical="center", horizontal="left", indent=1)
     ws.row_dimensions[2].height = 22
-    ws.row_dimensions[3].height = 8
+    ws.row_dimensions[3].height = 10
 
-    # Header gabungan
+    # =========================================================================
+    # Summary Weekly Report di bagian ATAS Excel (Baris 4–13, Kolom A–F)
+    # =========================================================================
+    data_start = 17
+    data_end = 16 + total_count
+
+    ws.merge_cells("A4:E4")
+    ws["A4"].value = "Summary Weekly Report"
+    ws["A4"].font = Font(name="Calibri", size=13, bold=True, color="FFFFFF")
+    ws["A4"].fill = PatternFill("solid", fgColor="70AD47")
+    ws["A4"].alignment = Alignment(vertical="center", horizontal="center")
+    ws.row_dimensions[4].height = 25
+
+    ws.merge_cells("F4:F6")
+    ws["F4"].value = "% Pemenuhan"
+    ws["F4"].font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    ws["F4"].fill = PatternFill("solid", fgColor="70AD47")
+    ws["F4"].alignment = Alignment(vertical="center", horizontal="center", wrap_text=True)
+
+    ws.merge_cells("A5:B6")
+    ws["A5"].value = "Kategori"
+    ws["A5"].font = Font(name="Calibri", size=10, bold=True, color="000000")
+    ws["A5"].fill = PatternFill("solid", fgColor="FFFFFF")
+    ws["A5"].alignment = Alignment(vertical="center", horizontal="center")
+
+    ws.merge_cells("C5:D5")
+    ws["C5"].value = "Status"
+    ws["C5"].font = Font(name="Calibri", size=10, bold=True, color="000000")
+    ws["C5"].fill = PatternFill("solid", fgColor="FFFFFF")
+    ws["C5"].alignment = Alignment(vertical="center", horizontal="center")
+
+    ws.merge_cells("E5:E6")
+    ws["E5"].value = "Total"
+    ws["E5"].font = Font(name="Calibri", size=10, bold=True, color="000000")
+    ws["E5"].fill = PatternFill("solid", fgColor="FFFFFF")
+    ws["E5"].alignment = Alignment(vertical="center", horizontal="center")
+
+    ws["C6"].value = "Open"
+    ws["C6"].font = Font(name="Calibri", size=10, bold=True, color="000000")
+    ws["C6"].fill = PatternFill("solid", fgColor="FFFF00")
+    ws["C6"].alignment = Alignment(vertical="center", horizontal="center")
+
+    ws["D6"].value = "Close"
+    ws["D6"].font = Font(name="Calibri", size=10, bold=True, color="000000")
+    ws["D6"].fill = PatternFill("solid", fgColor="00FF00")
+    ws["D6"].alignment = Alignment(vertical="center", horizontal="center")
+
+    ws.row_dimensions[5].height = 20
+    ws.row_dimensions[6].height = 20
+
+    for rr in (4, 5, 6):
+        for cc in range(1, 7):
+            ws.cell(row=rr, column=cc).border = summary_border
+
+    summary_categories = [
+        ("UC (IPA)", "Unsafe Condition (IPA)", "0070C0"),
+        ("UA (IPA)", "Unsafe Action (IPA)", "9900FF"),
+        ("HK", "Housekeeping (HK)", "FF8000"),
+        ("OTH", "Others (OTH)", "804000"),
+        ("UC (Proyek)", "Unsafe Condition (Proyek)", "C00000"),
+        ("UA (Proyek)", "Unsafe Action (Proyek)", "2E9E4F"),
+    ]
+    for idx, (short_lbl, full_kat, bg_hex) in enumerate(summary_categories):
+        rr = 7 + idx
+        ws.row_dimensions[rr].height = 21
+        ws.merge_cells(f"A{rr}:B{rr}")
+
+        lbl_c = ws.cell(row=rr, column=1, value=short_lbl)
+        lbl_c.font = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
+        lbl_c.fill = PatternFill("solid", fgColor=bg_hex)
+        lbl_c.alignment = Alignment(vertical="center", horizontal="center")
+
+        open_formula = (
+            f'=COUNTIFS($G${data_start}:$G${data_end},"{full_kat}",$I${data_start}:$I${data_end},"Open")'
+            if total_count > 0
+            else 0
+        )
+        close_formula = (
+            f'=COUNTIFS($G${data_start}:$G${data_end},"{full_kat}",$I${data_start}:$I${data_end},"Close")'
+            if total_count > 0
+            else 0
+        )
+
+        oc = ws.cell(row=rr, column=3, value=open_formula)
+        oc.font = Font(name="Calibri", size=10, bold=True, color="000000")
+        oc.fill = PatternFill("solid", fgColor="FFFFFF")
+        oc.alignment = Alignment(vertical="center", horizontal="center")
+        oc.number_format = "#,##0"
+
+        cc_cell = ws.cell(row=rr, column=4, value=close_formula)
+        cc_cell.font = Font(name="Calibri", size=10, bold=True, color="000000")
+        cc_cell.fill = PatternFill("solid", fgColor="FFFFFF")
+        cc_cell.alignment = Alignment(vertical="center", horizontal="center")
+        cc_cell.number_format = "#,##0"
+
+        tc = ws.cell(row=rr, column=5, value=f"=C{rr}+D{rr}")
+        tc.font = Font(name="Calibri", size=10, bold=True, color="000000")
+        tc.fill = PatternFill("solid", fgColor="FFFFFF")
+        tc.alignment = Alignment(vertical="center", horizontal="center")
+        tc.number_format = "#,##0"
+
+        pc = ws.cell(row=rr, column=6, value=f"=IFERROR(D{rr}/E{rr},0)")
+        pc.font = Font(name="Calibri", size=10, bold=False, color="000000")
+        pc.fill = PatternFill("solid", fgColor="FFFFFF")
+        pc.alignment = Alignment(vertical="center", horizontal="center")
+        pc.number_format = "0%"
+
+        for cc_i in range(1, 7):
+            ws.cell(row=rr, column=cc_i).border = summary_border
+
+    # Baris 13: TOTAL
+    ws.row_dimensions[13].height = 22
+    ws.merge_cells("A13:B13")
+    tot_lbl = ws.cell(row=13, column=1, value="TOTAL")
+    tot_lbl.font = Font(name="Calibri", size=10, bold=True, color="000000")
+    tot_lbl.fill = PatternFill("solid", fgColor="F1F5F9")
+    tot_lbl.alignment = Alignment(vertical="center", horizontal="center")
+
+    for col_i, formula, fmt in [
+        (3, "=SUM(C7:C12)", "#,##0"),
+        (4, "=SUM(D7:D12)", "#,##0"),
+        (5, "=SUM(E7:E12)", "#,##0"),
+        (6, "=IFERROR(D13/E13,0)", "0%"),
+    ]:
+        cell = ws.cell(row=13, column=col_i, value=formula)
+        cell.font = Font(name="Calibri", size=10, bold=True, color="000000")
+        cell.fill = PatternFill("solid", fgColor="F1F5F9")
+        cell.alignment = Alignment(vertical="center", horizontal="center")
+        cell.number_format = fmt
+    for cc_i in range(1, 7):
+        ws.cell(row=13, column=cc_i).border = summary_border
+
+    ws.row_dimensions[14].height = 12
+
+    # =========================================================================
+    # Header Gabungan Tabel Utama (Baris 15–16)
+    # =========================================================================
     for rng in [
-        "A4:A5", "B4:B5", "C4:C5", "D4:D5", "E4:F4",
-        "G4:G5", "H4:H5", "I4:I5", "J4:J5", "K4:K5", "L4:L5", "M4:M5",
+        "A15:A16", "B15:B16", "C15:C16", "D15:D16", "E15:F15",
+        "G15:G16", "H15:H16", "I15:I16", "J15:J16", "K15:K16", "L15:L16", "M15:M16",
     ]:
         ws.merge_cells(rng)
 
     headers = {
-        "A4": "No",
-        "B4": "Nama User",
-        "C4": "Tanggal",
-        "D4": "Deskripsi",
-        "E4": "Foto (Before dan After)",
-        "E5": "Before",
-        "F5": "After",
-        "G4": "Kategori",
-        "H4": "Lokasi",
-        "I4": "Status",
-        "J4": "PIC",
-        "K4": "Tanggal Rencana",
-        "L4": "Due Date",
-        "M4": "Keterangan",
+        "A15": "No",
+        "B15": "Nama User",
+        "C15": "Tanggal",
+        "D15": "Deskripsi",
+        "E15": "Foto (Before dan After)",
+        "E16": "Before",
+        "F16": "After",
+        "G15": "Kategori",
+        "H15": "Lokasi",
+        "I15": "Status",
+        "J15": "PIC",
+        "K15": "Tanggal Rencana",
+        "L15": "Due Date",
+        "M15": "Keterangan",
     }
     for ref, label in headers.items():
         ws[ref].value = label
 
-    for r in (4, 5):
-        ws.row_dimensions[r].height = 22 if r == 4 else 20
+    for r in (15, 16):
+        ws.row_dimensions[r].height = 22 if r == 15 else 20
         for c in range(1, 14):
             cell = ws.cell(row=r, column=c)
             cell.font = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
-            fill_hex = "146F47" if (r == 5 and c in (5, 6)) else "0E5A38"
+            fill_hex = "146F47" if (r == 16 and c in (5, 6)) else "0E5A38"
             cell.fill = PatternFill("solid", fgColor=fill_hex)
             cell.alignment = Alignment(vertical="center", horizontal="center", wrap_text=True)
             cell.border = header_border
 
-    # Baris data
+    # Baris data (Baris 17+)
     for idx, item in enumerate(ordered):
-        row_num = 6 + idx
+        row_num = data_start + idx
         before_bytes = b64_to_bytes(item.get("foto_before_b64"))
         after_bytes = b64_to_bytes(item.get("foto_after_b64"))
         has_photo = bool(before_bytes or after_bytes)
@@ -815,56 +997,7 @@ def build_excel_bytes(reports: list[dict[str, Any]]) -> bytes:
         if after_bytes:
             attach_centered_photo(ws, 5, row_num - 1, after_bytes)
 
-    # Ringkasan % Pemenuhan dengan rumus Excel aktif
-    data_start = 6
-    data_end = 5 + total_count
-    sum_row = data_end + 2
-    ws.row_dimensions[data_end + 1].height = 12
-
-    ws.merge_cells(f"H{sum_row}:J{sum_row}")
-    s_title = ws[f"H{sum_row}"]
-    s_title.value = "RINGKASAN PEMENUHAN HSE"
-    s_title.font = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
-    s_title.fill = PatternFill("solid", fgColor="0E5A38")
-    s_title.alignment = Alignment(vertical="center", horizontal="center")
-    for c in (8, 9, 10):
-        ws.cell(row=sum_row, column=c).border = header_border
-    ws.row_dimensions[sum_row].height = 22
-
-    summary_items = [
-        ("Total Temuan", f"=COUNTA(A{data_start}:A{data_end})" if total_count else 0, "#,##0", "FFFFFF", "14231D"),
-        ("Status Open", f'=COUNTIF(I{data_start}:I{data_end},"Open")' if total_count else 0, "#,##0", "FEF9C3", "854D0E"),
-        ("Status Close", f'=COUNTIF(I{data_start}:I{data_end},"Close")' if total_count else 0, "#,##0", "DCFCE7", "166534"),
-        (
-            "% Pemenuhan",
-            f"=IF(J{sum_row + 1}=0,0,J{sum_row + 3}/J{sum_row + 1})" if total_count else 0,
-            "0.0%",
-            "E7F4EE",
-            "0E5A38",
-        ),
-    ]
-
-    for offset, (lbl, formula, num_fmt, bg, fg) in enumerate(summary_items, start=1):
-        rr = sum_row + offset
-        ws.merge_cells(f"H{rr}:I{rr}")
-        lc = ws[f"H{rr}"]
-        lc.value = lbl
-        lc.font = Font(name="Calibri", size=10, bold=(lbl == "% Pemenuhan"), color=fg)
-        lc.fill = PatternFill("solid", fgColor=bg)
-        lc.alignment = Alignment(vertical="center", horizontal="left", indent=1)
-        lc.border = data_border
-        ws.cell(row=rr, column=9).border = data_border
-
-        vc = ws[f"J{rr}"]
-        vc.value = formula
-        vc.number_format = num_fmt
-        vc.font = Font(name="Calibri", size=10, bold=True, color=fg)
-        vc.fill = PatternFill("solid", fgColor=bg)
-        vc.alignment = Alignment(vertical="center", horizontal="center")
-        vc.border = data_border
-        ws.row_dimensions[rr].height = 22
-
-    ws.auto_filter.ref = "A5:M5"
+    ws.auto_filter.ref = "A16:M16"
 
     output = io.BytesIO()
     wb.save(output)
@@ -879,6 +1012,8 @@ def init_state() -> None:
         st.session_state.current_user = None
     if "active_menu" not in st.session_state:
         st.session_state.active_menu = "Home"
+    if "login_mode" not in st.session_state:
+        st.session_state.login_mode = "login"
     try:
         if get_supabase_config():
             st.session_state.accounts = load_accounts_data()
@@ -993,6 +1128,16 @@ def inject_styles() -> None:
             background: linear-gradient(180deg, #F0F6F5 0%, #F4F7FB 55%, #F8FAFC 100%) !important;
             color: #0F172A !important;
         }
+        /* Force Light Theme Everywhere (iPhone & Android Dark Mode Safe) */
+        header[data-testid="stHeader"] {
+            background: #FFFFFF !important;
+            border-bottom: 1px solid #E2E8F0 !important;
+        }
+        header[data-testid="stHeader"] *,
+        header[data-testid="stHeader"] svg {
+            color: #0F172A !important;
+            fill: #0F172A !important;
+        }
         .stApp [data-testid="stWidgetLabel"] label,
         .stApp [data-testid="stWidgetLabel"] p {
             color: #1E293B !important;
@@ -1002,11 +1147,181 @@ def inject_styles() -> None:
         .stApp input,
         .stApp textarea,
         .stApp select,
+        .stApp div[data-baseweb="input"],
+        .stApp div[data-baseweb="base-input"],
         .stApp div[data-baseweb="select"] > div {
             color-scheme: light only !important;
             background-color: #FFFFFF !important;
             color: #0F172A !important;
             -webkit-text-fill-color: #0F172A !important;
+            border-color: #CBD5E1 !important;
+        }
+        .stApp input::placeholder,
+        .stApp textarea::placeholder {
+            color: #64748B !important;
+            -webkit-text-fill-color: #64748B !important;
+            opacity: 1 !important;
+        }
+        /* Password eye toggle & select arrow light styling (no black boxes) */
+        .stApp div[data-baseweb="input"] button,
+        .stApp div[data-baseweb="base-input"] button {
+            background: #FFFFFF !important;
+            color: #334155 !important;
+            border: none !important;
+        }
+        .stApp div[data-baseweb="input"] button svg,
+        .stApp div[data-baseweb="base-input"] button svg,
+        .stApp div[data-baseweb="select"] svg,
+        .stApp [data-testid="stDateInput"] svg {
+            color: #334155 !important;
+            fill: #334155 !important;
+        }
+        /* Dropdown popover list light theme */
+        div[data-baseweb="popover"],
+        div[data-baseweb="popover"] ul,
+        div[data-baseweb="popover"] li,
+        div[role="listbox"],
+        div[role="option"] {
+            background-color: #FFFFFF !important;
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+        }
+        div[role="option"]:hover {
+            background-color: #EFF6FF !important;
+        }
+        /* File uploader dropzone light theme */
+        .stApp [data-testid="stFileUploaderDropzone"] {
+            background: #F8FAFC !important;
+            border: 1.5px dashed #94A3B8 !important;
+            border-radius: 12px !important;
+            color: #334155 !important;
+        }
+        .stApp [data-testid="stFileUploaderDropzone"] * {
+            color: #334155 !important;
+            -webkit-text-fill-color: #334155 !important;
+        }
+        .stApp [data-testid="stFileUploaderDropzone"] button {
+            background: #FFFFFF !important;
+            border: 1px solid #CBD5E1 !important;
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+            border-radius: 8px !important;
+        }
+        /* Secondary buttons outside sidebar (Muat Ulang Data, dll.) selalu putih terang */
+        .stApp section.main button[kind="secondary"],
+        .stApp section.stMain button[kind="secondary"],
+        .stApp section[data-testid="stMain"] button[kind="secondary"],
+        .stApp section.main button[data-testid="stBaseButton-secondary"],
+        .stApp section.stMain button[data-testid="stBaseButton-secondary"],
+        .stApp section[data-testid="stMain"] button[data-testid="stBaseButton-secondary"],
+        .stApp section.main button[data-testid="baseButton-secondary"],
+        .stApp section.stMain button[data-testid="baseButton-secondary"],
+        .stApp section[data-testid="stMain"] button[data-testid="baseButton-secondary"],
+        [data-testid="stAppViewContainer"] section.main button[kind="secondary"],
+        [data-testid="stAppViewContainer"] section.stMain button[kind="secondary"],
+        [data-testid="stAppViewContainer"] section[data-testid="stMain"] button[kind="secondary"] {
+            background: #FFFFFF !important;
+            border: 1px solid #CBD5E1 !important;
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+            border-radius: 10px !important;
+            font-weight: 600 !important;
+        }
+        .stApp section.main button[kind="secondary"] p,
+        .stApp section.stMain button[kind="secondary"] p,
+        .stApp section[data-testid="stMain"] button[kind="secondary"] p,
+        .stApp section.main button[data-testid="stBaseButton-secondary"] p,
+        .stApp section.stMain button[data-testid="stBaseButton-secondary"] p,
+        .stApp section[data-testid="stMain"] button[data-testid="stBaseButton-secondary"] p,
+        .stApp section.main button[data-testid="baseButton-secondary"] p,
+        .stApp section.stMain button[data-testid="baseButton-secondary"] p,
+        .stApp section[data-testid="stMain"] button[data-testid="baseButton-secondary"] p {
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+        }
+        /* Tombol Hapus Laporan khusus merah elegan (spesifisitas lebih tinggi) */
+        .stApp section.main .st-key-btn_delete_report button[kind="secondary"],
+        .stApp section.stMain .st-key-btn_delete_report button[kind="secondary"],
+        .stApp section[data-testid="stMain"] .st-key-btn_delete_report button[kind="secondary"],
+        .stApp section.main .st-key-btn_delete_report button[data-testid="stBaseButton-secondary"],
+        .stApp section.stMain .st-key-btn_delete_report button[data-testid="stBaseButton-secondary"],
+        .stApp section[data-testid="stMain"] .st-key-btn_delete_report button[data-testid="stBaseButton-secondary"],
+        .stApp .st-key-btn_delete_report button {
+            background: #FEF2F2 !important;
+            border: 1px solid #FCA5A5 !important;
+            color: #DC2626 !important;
+            -webkit-text-fill-color: #DC2626 !important;
+        }
+        .stApp section.main .st-key-btn_delete_report button[kind="secondary"] p,
+        .stApp section.stMain .st-key-btn_delete_report button[kind="secondary"] p,
+        .stApp section[data-testid="stMain"] .st-key-btn_delete_report button[kind="secondary"] p,
+        .stApp section.main .st-key-btn_delete_report button[data-testid="stBaseButton-secondary"] p,
+        .stApp section.stMain .st-key-btn_delete_report button[data-testid="stBaseButton-secondary"] p,
+        .stApp section[data-testid="stMain"] .st-key-btn_delete_report button[data-testid="stBaseButton-secondary"] p,
+        .stApp .st-key-btn_delete_report button p {
+            color: #DC2626 !important;
+            -webkit-text-fill-color: #DC2626 !important;
+            font-weight: 700 !important;
+        }
+        /* Clean scrollable light HTML table (immune to iPhone/Android Dark Mode) */
+        .hse-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            border: 1px solid #E2E8F0;
+            border-radius: 12px;
+            background: #FFFFFF;
+            margin-top: 10px;
+        }
+        table.hse-table {
+            width: 100%;
+            min-width: 1020px;
+            border-collapse: collapse;
+            font-size: 12.5px;
+            background: #FFFFFF;
+            color: #0F172A;
+        }
+        table.hse-table thead tr {
+            background: #F1F5F9;
+            border-bottom: 1.5px solid #CBD5E1;
+        }
+        table.hse-table th {
+            padding: 10px 11px;
+            font-weight: 700;
+            font-size: 11.5px;
+            color: #334155;
+            text-align: left;
+            white-space: nowrap;
+        }
+        table.hse-table td {
+            padding: 10px 11px;
+            border-bottom: 1px solid #E2E8F0;
+            color: #0F172A;
+            vertical-align: top;
+            line-height: 1.45;
+        }
+        table.hse-table tbody tr:nth-child(even) {
+            background: #F8FAFC;
+        }
+        .hse-badge-open {
+            display: inline-block;
+            padding: 2px 9px;
+            border-radius: 999px;
+            background: #FEF9C3;
+            color: #854D0E;
+            font-weight: 700;
+            font-size: 11.5px;
+            border: 1px solid #FDE047;
+        }
+        .hse-badge-close {
+            display: inline-block;
+            padding: 2px 9px;
+            border-radius: 999px;
+            background: #DCFCE7;
+            color: #166534;
+            font-weight: 700;
+            font-size: 11.5px;
+            border: 1px solid #86EFAC;
         }
         .block-container {
             padding-top: 1.4rem !important;
@@ -1272,48 +1587,83 @@ def inject_styles() -> None:
             margin: 0 !important;
         }
 
-        /* ---------------- Tab Login Kontras Tinggi (Laptop, Tablet, Android & iPhone) ---------------- */
-        div[data-testid="stTabs"] [role="tablist"] {
+        /* ---------------- Tab Login Real Button Kontras Tinggi (Identik Google AI Studio) ---------------- */
+        .st-key-login_mode_tabs {
             background: #E2E8F0 !important;
             border: 1px solid #CBD5E1 !important;
             border-radius: 12px !important;
             padding: 5px !important;
-            gap: 6px !important;
             margin-bottom: 14px !important;
-            width: 100% !important;
         }
-        div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
-        div[data-testid="stTabs"] [data-baseweb="tab-border"] {
-            display: none !important;
+        .st-key-login_mode_tabs [data-testid="stHorizontalBlock"] {
+            display: flex !important;
+            flex-direction: row !important;
+            gap: 6px !important;
+            flex-wrap: nowrap !important;
+            align-items: stretch !important;
         }
-        div[data-testid="stTabs"] button[role="tab"] {
+        .st-key-login_mode_tabs [data-testid="column"],
+        .st-key-login_mode_tabs [data-testid="stColumn"] {
             flex: 1 1 0% !important;
+            width: calc(50% - 3px) !important;
+            min-width: 0 !important;
+        }
+        .stApp section.main .st-key-btn_tab_login button[kind="secondary"],
+        .stApp section.stMain .st-key-btn_tab_login button[kind="secondary"],
+        .stApp section[data-testid="stMain"] .st-key-btn_tab_login button[kind="secondary"],
+        .stApp section.main .st-key-btn_tab_login button[data-testid="stBaseButton-secondary"],
+        .stApp section.stMain .st-key-btn_tab_login button[data-testid="stBaseButton-secondary"],
+        .stApp section[data-testid="stMain"] .st-key-btn_tab_login button[data-testid="stBaseButton-secondary"],
+        .stApp section.main .st-key-btn_tab_register button[kind="secondary"],
+        .stApp section.stMain .st-key-btn_tab_register button[kind="secondary"],
+        .stApp section[data-testid="stMain"] .st-key-btn_tab_register button[kind="secondary"],
+        .stApp section.main .st-key-btn_tab_register button[data-testid="stBaseButton-secondary"],
+        .stApp section.stMain .st-key-btn_tab_register button[data-testid="stBaseButton-secondary"],
+        .stApp section[data-testid="stMain"] .st-key-btn_tab_register button[data-testid="stBaseButton-secondary"],
+        .stApp .st-key-btn_tab_login button,
+        .stApp .st-key-btn_tab_register button {
+            width: 100% !important;
+            min-height: 42px !important;
+            border-radius: 9px !important;
+            padding: 9px 10px !important;
             background: #FFFFFF !important;
             border: 1px solid #CBD5E1 !important;
-            border-radius: 9px !important;
-            padding: 10px 12px !important;
-            min-height: 42px !important;
             color: #0F172A !important;
             -webkit-text-fill-color: #0F172A !important;
             font-weight: 700 !important;
+            font-size: 12.5px !important;
+            box-shadow: none !important;
             -webkit-appearance: none !important;
             appearance: none !important;
-            box-shadow: none !important;
             transition: all 0.16s ease !important;
         }
-        div[data-testid="stTabs"] button[role="tab"] p {
+        .stApp section.main .st-key-btn_tab_login button[kind="secondary"] p,
+        .stApp section.stMain .st-key-btn_tab_login button[kind="secondary"] p,
+        .stApp section[data-testid="stMain"] .st-key-btn_tab_login button[kind="secondary"] p,
+        .stApp section.main .st-key-btn_tab_login button[data-testid="stBaseButton-secondary"] p,
+        .stApp section.stMain .st-key-btn_tab_login button[data-testid="stBaseButton-secondary"] p,
+        .stApp section[data-testid="stMain"] .st-key-btn_tab_login button[data-testid="stBaseButton-secondary"] p,
+        .stApp section.main .st-key-btn_tab_register button[kind="secondary"] p,
+        .stApp section.stMain .st-key-btn_tab_register button[kind="secondary"] p,
+        .stApp section[data-testid="stMain"] .st-key-btn_tab_register button[kind="secondary"] p,
+        .stApp section.main .st-key-btn_tab_register button[data-testid="stBaseButton-secondary"] p,
+        .stApp section.stMain .st-key-btn_tab_register button[data-testid="stBaseButton-secondary"] p,
+        .stApp section[data-testid="stMain"] .st-key-btn_tab_register button[data-testid="stBaseButton-secondary"] p,
+        .stApp .st-key-btn_tab_login button p,
+        .stApp .st-key-btn_tab_register button p {
             color: #0F172A !important;
             -webkit-text-fill-color: #0F172A !important;
             font-weight: 700 !important;
-            font-size: 13px !important;
+            font-size: 12.5px !important;
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
-            gap: 7px !important;
+            gap: 6px !important;
             margin: 0 !important;
             white-space: nowrap !important;
         }
-        div[data-testid="stTabs"] button[role="tab"] p::before {
+        .st-key-btn_tab_login button p::before,
+        .st-key-btn_tab_register button p::before {
             content: "";
             display: inline-block !important;
             width: 15px !important;
@@ -1323,28 +1673,11 @@ def inject_styles() -> None:
             background-size: contain !important;
             background-position: center !important;
         }
-        div[data-testid="stTabs"] button[role="tab"]:nth-of-type(1) p::before {
+        .st-key-btn_tab_login button p::before {
             background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230F172A' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4'/%3E%3Cpolyline points='10 17 15 12 10 7'/%3E%3Cline x1='15' x2='3' y1='12' y2='12'/%3E%3C/svg%3E");
         }
-        div[data-testid="stTabs"] button[role="tab"]:nth-of-type(2) p::before {
+        .st-key-btn_tab_register button p::before {
             background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230F172A' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cline x1='19' x2='19' y1='8' y2='14'/%3E%3Cline x1='22' x2='16' y1='11' y2='11'/%3E%3C/svg%3E");
-        }
-        div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
-            background: linear-gradient(135deg, #059669 0%, #0EA5A4 100%) !important;
-            border-color: transparent !important;
-            color: #FFFFFF !important;
-            -webkit-text-fill-color: #FFFFFF !important;
-            box-shadow: 0 5px 14px rgba(5, 150, 105, 0.30) !important;
-        }
-        div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] p {
-            color: #FFFFFF !important;
-            -webkit-text-fill-color: #FFFFFF !important;
-        }
-        div[data-testid="stTabs"] button[role="tab"][aria-selected="true"]:nth-of-type(1) p::before {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4'/%3E%3Cpolyline points='10 17 15 12 10 7'/%3E%3Cline x1='15' x2='3' y1='12' y2='12'/%3E%3C/svg%3E");
-        }
-        div[data-testid="stTabs"] button[role="tab"][aria-selected="true"]:nth-of-type(2) p::before {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cline x1='19' x2='19' y1='8' y2='14'/%3E%3Cline x1='22' x2='16' y1='11' y2='11'/%3E%3C/svg%3E");
         }
 
         /* ---------------- Ikon Tombol Masuk & Daftar & Masuk (Laptop & HP) ---------------- */
@@ -1911,9 +2244,72 @@ def render_login() -> None:
                 unsafe_allow_html=True,
             )
 
-            tab_login, tab_reg = st.tabs(["Masuk Akun", "Daftar Akun Baru"])
+            login_mode = st.session_state.get("login_mode", "login")
+            active_tab_key = "btn_tab_login" if login_mode == "login" else "btn_tab_register"
+            active_tab_svg = (
+                "%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4'/%3E%3Cpolyline points='10 17 15 12 10 7'/%3E%3Cline x1='15' x2='3' y1='12' y2='12'/%3E%3C/svg%3E"
+                if login_mode == "login"
+                else "%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cline x1='19' x2='19' y1='8' y2='14'/%3E%3Cline x1='22' x2='16' y1='11' y2='11'/%3E%3C/svg%3E"
+            )
+            st.markdown(
+                f"""
+                <style>
+                .stApp section.main .st-key-{active_tab_key} button[kind="secondary"],
+                .stApp section.stMain .st-key-{active_tab_key} button[kind="secondary"],
+                .stApp section[data-testid="stMain"] .st-key-{active_tab_key} button[kind="secondary"],
+                .stApp section.main .st-key-{active_tab_key} button[data-testid="stBaseButton-secondary"],
+                .stApp section.stMain .st-key-{active_tab_key} button[data-testid="stBaseButton-secondary"],
+                .stApp section[data-testid="stMain"] .st-key-{active_tab_key} button[data-testid="stBaseButton-secondary"],
+                .stApp section.main .st-key-{active_tab_key} button[kind="secondary"]:hover,
+                .stApp section.stMain .st-key-{active_tab_key} button[kind="secondary"]:hover,
+                .stApp section[data-testid="stMain"] .st-key-{active_tab_key} button[kind="secondary"]:hover,
+                .stApp section.main .st-key-{active_tab_key} button[data-testid="stBaseButton-secondary"]:hover,
+                .stApp section.stMain .st-key-{active_tab_key} button[data-testid="stBaseButton-secondary"]:hover,
+                .stApp section[data-testid="stMain"] .st-key-{active_tab_key} button[data-testid="stBaseButton-secondary"]:hover,
+                .stApp .st-key-{active_tab_key} button,
+                .stApp .st-key-{active_tab_key} button:hover {{
+                    background: linear-gradient(135deg, #059669 0%, #0EA5A4 100%) !important;
+                    border-color: transparent !important;
+                    color: #FFFFFF !important;
+                    -webkit-text-fill-color: #FFFFFF !important;
+                    box-shadow: 0 5px 14px rgba(5, 150, 105, 0.30) !important;
+                }}
+                .stApp section.main .st-key-{active_tab_key} button[kind="secondary"] p,
+                .stApp section.stMain .st-key-{active_tab_key} button[kind="secondary"] p,
+                .stApp section[data-testid="stMain"] .st-key-{active_tab_key} button[kind="secondary"] p,
+                .stApp section.main .st-key-{active_tab_key} button[data-testid="stBaseButton-secondary"] p,
+                .stApp section.stMain .st-key-{active_tab_key} button[data-testid="stBaseButton-secondary"] p,
+                .stApp section[data-testid="stMain"] .st-key-{active_tab_key} button[data-testid="stBaseButton-secondary"] p,
+                .stApp .st-key-{active_tab_key} button p {{
+                    color: #FFFFFF !important;
+                    -webkit-text-fill-color: #FFFFFF !important;
+                }}
+                .stApp section.main .st-key-{active_tab_key} button[kind="secondary"] p::before,
+                .stApp section.stMain .st-key-{active_tab_key} button[kind="secondary"] p::before,
+                .stApp section[data-testid="stMain"] .st-key-{active_tab_key} button[kind="secondary"] p::before,
+                .stApp section.main .st-key-{active_tab_key} button[data-testid="stBaseButton-secondary"] p::before,
+                .stApp section.stMain .st-key-{active_tab_key} button[data-testid="stBaseButton-secondary"] p::before,
+                .stApp section[data-testid="stMain"] .st-key-{active_tab_key} button[data-testid="stBaseButton-secondary"] p::before,
+                .stApp .st-key-{active_tab_key} button p::before {{
+                    background-image: url("data:image/svg+xml,{active_tab_svg}") !important;
+                }}
+                </style>
+                """,
+                unsafe_allow_html=True,
+            )
 
-            with tab_login:
+            with st.container(key="login_mode_tabs"):
+                tc1, tc2 = st.columns(2)
+                with tc1:
+                    if st.button("Masuk Akun", key="btn_tab_login", use_container_width=True):
+                        st.session_state.login_mode = "login"
+                        st.rerun()
+                with tc2:
+                    if st.button("Daftar Akun Baru", key="btn_tab_register", use_container_width=True):
+                        st.session_state.login_mode = "register"
+                        st.rerun()
+
+            if login_mode == "login":
                 with st.container(key="login_form_wrap"):
                     with st.form("login_form"):
                         username = st.text_input("Username", placeholder="Masukkan username")
@@ -1931,7 +2327,7 @@ def render_login() -> None:
                                 (
                                     a
                                     for a in st.session_state.accounts
-                                    if a["username"].lower() == u and verify_password(p, a)
+                                    if str(a.get("username", "")).strip().lower() == u and verify_password(p, a)
                                 ),
                                 None,
                             )
@@ -1968,8 +2364,7 @@ def render_login() -> None:
                     """,
                     unsafe_allow_html=True,
                 )
-
-            with tab_reg:
+            else:
                 with st.container(key="reg_form_wrap"):
                     with st.form("register_form"):
                         full_name = st.text_input("Nama Lengkap", placeholder="Contoh: Hendra Saputra")
@@ -1978,7 +2373,7 @@ def render_login() -> None:
                             ["PIC HSE", "PIC Produksi", "PIC MTC", "PIC Laboratorium", "PIC Logistik"],
                         )
                         new_user = st.text_input("Username Baru", placeholder="Masukkan username baru")
-                        new_pass = st.text_input("Password Baru", type="password", placeholder="Minimal 4 karakter")
+                        new_pass = st.text_input("Password Baru", type="password", placeholder="Minimal 6 karakter")
                         reg_btn = st.form_submit_button(
                             "Daftar & Masuk",
                             type="primary",
@@ -1987,9 +2382,9 @@ def render_login() -> None:
                         )
                         if reg_btn:
                             u = new_user.strip().lower()
-                            if not full_name.strip() or not u or len(new_pass.strip()) < 4:
-                                st.error("Lengkapi nama lengkap, username, dan password minimal 4 karakter.")
-                            elif any(a["username"].lower() == u for a in st.session_state.accounts):
+                            if not full_name.strip() or not u or len(new_pass.strip()) < 6:
+                                st.error("Lengkapi nama lengkap, username, dan password minimal 6 karakter.")
+                            elif any(str(a.get("username", "")).strip().lower() == u for a in st.session_state.accounts):
                                 st.error("Username sudah terdaftar.")
                             else:
                                 acc = {
@@ -2104,7 +2499,7 @@ def render_home() -> None:
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
                 font=dict(family="Plus Jakarta Sans, sans-serif", size=11, color="#334155"),
             )
-            st.plotly_chart(fig_kat, use_container_width=True)
+            st.plotly_chart(fig_kat, use_container_width=True, config={"displayModeBar": False})
 
     with col_g2:
         with st.container(border=True):
@@ -2133,7 +2528,7 @@ def render_home() -> None:
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
                 font=dict(family="Plus Jakarta Sans, sans-serif", size=11, color="#334155"),
             )
-            st.plotly_chart(fig_pic, use_container_width=True)
+            st.plotly_chart(fig_pic, use_container_width=True, config={"displayModeBar": False})
 
     # Filter & Daftar Data
     with st.container(border=True):
@@ -2180,29 +2575,61 @@ def render_home() -> None:
             st.info("Belum ada data yang sesuai dengan filter.")
             return
 
-        table_rows = []
+        rows_html = []
         for no, r in filtered:
-            lok = r.get("lokasi", "-")
+            lok = str(r.get("lokasi", "-"))
             if r.get("lokasi_deskripsi"):
                 lok = f"{lok} ({r['lokasi_deskripsi']})"
-            table_rows.append(
-                {
-                    "No": no,
-                    "Nama User": r.get("nama_user"),
-                    "Tanggal": format_tgl(r.get("tanggal")),
-                    "Deskripsi": r.get("deskripsi"),
-                    "Foto Before": "Ada" if r.get("foto_before_b64") else "-",
-                    "Foto After": "Ada" if r.get("foto_after_b64") else "-",
-                    "Kategori": r.get("kategori"),
-                    "Lokasi": lok,
-                    "Status": r.get("status"),
-                    "PIC": r.get("pic"),
-                    "Tanggal Rencana": format_tgl(r.get("tanggal_rencana")),
-                    "Due Date": format_tgl(r.get("due_date")),
-                    "Keterangan": r.get("keterangan") or "-",
-                }
+            status_val = str(r.get("status", "Open"))
+            badge_html = (
+                f'<span class="hse-badge-close">{html.escape(status_val)}</span>'
+                if status_val == "Close"
+                else f'<span class="hse-badge-open">{html.escape(status_val)}</span>'
             )
-        st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
+            rows_html.append(
+                f"<tr>"
+                f"<td style='text-align:center;font-weight:600;'>{no}</td>"
+                f"<td style='font-weight:600;white-space:nowrap;'>{html.escape(str(r.get('nama_user', '-')))}</td>"
+                f"<td style='white-space:nowrap;'>{html.escape(format_tgl(r.get('tanggal')))}</td>"
+                f"<td style='min-width:220px;'>{html.escape(str(r.get('deskripsi', '-')))}</td>"
+                f"<td style='text-align:center;'>{'Ada' if r.get('foto_before_b64') else '-'}</td>"
+                f"<td style='text-align:center;'>{'Ada' if r.get('foto_after_b64') else '-'}</td>"
+                f"<td style='white-space:nowrap;'>{html.escape(str(r.get('kategori', '-')))}</td>"
+                f"<td>{html.escape(lok)}</td>"
+                f"<td style='text-align:center;'>{badge_html}</td>"
+                f"<td style='font-weight:600;'>{html.escape(str(r.get('pic', '-')))}</td>"
+                f"<td style='white-space:nowrap;'>{html.escape(format_tgl(r.get('tanggal_rencana')))}</td>"
+                f"<td style='white-space:nowrap;'>{html.escape(format_tgl(r.get('due_date')))}</td>"
+                f"<td style='min-width:160px;'>{html.escape(str(r.get('keterangan') or '-'))}</td>"
+                f"</tr>"
+            )
+        st.markdown(
+            f"""
+            <div class="hse-table-wrap">
+                <table class="hse-table">
+                    <thead>
+                        <tr>
+                            <th style="text-align:center;">No</th>
+                            <th>Nama User</th>
+                            <th>Tanggal</th>
+                            <th>Deskripsi</th>
+                            <th style="text-align:center;">Foto Before</th>
+                            <th style="text-align:center;">Foto After</th>
+                            <th>Kategori</th>
+                            <th>Lokasi</th>
+                            <th style="text-align:center;">Status</th>
+                            <th>PIC</th>
+                            <th>Tanggal Rencana</th>
+                            <th>Due Date</th>
+                            <th>Keterangan</th>
+                        </tr>
+                    </thead>
+                    <tbody>{''.join(rows_html)}</tbody>
+                </table>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
     # Kelola / Edit Laporan Terpilih
     render_section_heading(
@@ -2264,10 +2691,12 @@ def render_home() -> None:
                 st.success("Perubahan laporan berhasil disimpan.")
                 st.rerun()
 
-            if b2.button("Hapus Laporan", use_container_width=True):
-                delete_report_data(sel["id"])
-                st.success("Laporan telah dihapus.")
-                st.rerun()
+            with b2:
+                with st.container(key="btn_delete_report"):
+                    if st.button("Hapus Laporan", use_container_width=True):
+                        delete_report_data(sel["id"])
+                        st.success("Laporan telah dihapus.")
+                        st.rerun()
 
 
 # ---------------------------------------------------------------------------

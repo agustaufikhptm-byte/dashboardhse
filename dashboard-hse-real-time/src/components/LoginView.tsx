@@ -65,8 +65,8 @@ export function LoginView({
       setError('Mohon isi nama lengkap untuk akun baru.');
       return;
     }
-    if (cleanPassword.length < 4) {
-      setError('Password minimal 4 karakter.');
+    if (cleanPassword.length < 6) {
+      setError('Password minimal 6 karakter.');
       return;
     }
     if (accounts.some((acc) => acc.username.toLowerCase() === cleanUsername)) {
@@ -308,7 +308,7 @@ export function LoginView({
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Masukkan password"
+                    placeholder={mode === 'login' ? 'Masukkan password' : 'Minimal 6 karakter'}
                     className="w-full h-11 pl-3.5 pr-11 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
                   />
                   <button
